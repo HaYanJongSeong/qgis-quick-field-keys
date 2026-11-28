@@ -3,7 +3,9 @@ import ast
 import configparser
 from pathlib import Path
 import sys
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+STAMP = (2026, 1, 1, 0, 0, 0)
 
 
 def build(output):
@@ -46,9 +48,14 @@ def build(output):
     output.mkdir(parents=True, exist_ok=True)
     archive = output / f'quick_field_keys_{general["version"]}.zip'
     # Never overwrite an existing release archive.
+    # Fixed entry timestamps keep the bytes stable for a given source tree, so a rebuild can be
+    # compared with a release record.
     with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=9) as zipped:
         for archive_name, source in files.items():
-            zipped.write(source, archive_name)
+            info = ZipInfo(archive_name, STAMP)
+            info.compress_type = ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zipped.writestr(info, source.read_bytes(), compresslevel=9)
     with ZipFile(archive) as zipped:
         assert zipped.testzip() is None
         assert set(zipped.namelist()) == set(files)

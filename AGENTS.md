@@ -108,10 +108,13 @@ python tools/verify_release.py release/2.0.0.json quick_field_keys_2.0.0.zip
 
 재빌드 대조는 **릴리스 커밋에서** 한다. 현재 `main`은 릴리스 이후 문서가 바뀌어 내용이 다르다.
 
+이때 `tools/`와 `release/`는 2.0.0 태그 이후에 추가됐으므로 작업 트리로 복사해야 한다.
+
 ```text
 git fetch --tags
 git worktree add --detach /tmp/rel v2.0.0
-python tools/verify_release.py release/2.0.0.json --build
+cp -r tools release /tmp/rel/
+python -B /tmp/rel/tools/verify_release.py /tmp/rel/release/2.0.0.json --build
 ```
 
 `--build`는 ZIP 해시·크기 차이를 `note:`로만 표시하고, 엔트리 내용이 다르면 실패한다.
