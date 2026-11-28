@@ -21,8 +21,14 @@ SQL 필터, 객체 Undo, 원본 파일 즉시 저장을 제공한다. 순수 Pyt
 | 저장소 `main` | `e2a427743eda4d07ab53760b986fc9103f0af4b6` |
 | GitHub 저장소 | https://github.com/HaYanJongSeong/qgis-quick-field-keys |
 
-공식 배포 ZIP은 저장소에서 만든 것과 해시가 같다. `build_release.py`는 기존 ZIP을 덮어쓰지
-않으므로(`ZipFile(archive, 'x')`) 같은 버전을 다시 만들 수 없다. 새 ZIP은 버전을 올린 뒤 만든다.
+`build_release.py`는 기존 ZIP을 덮어쓰지 않으므로(`ZipFile(archive, 'x')`) 같은 버전을 다시
+만들 수 없다. 새 ZIP은 버전을 올린 뒤 만든다.
+
+**재빌드 ZIP은 공식 배포본과 바이트·해시가 다르다.** 엔트리 시각이 파일 수정 시각으로 들어가고,
+줄바꿈은 체크아웃의 `core.autocrlf`를 따른다. 실측(2.0.0): `core.autocrlf=true` 클론은 Python
+파일이 CRLF, `false` 클론은 LF로 빌드되며 둘 다 내용은 같다. 따라서 재빌드 검증은 ZIP 해시
+비교가 아니라 **엔트리별 내용 비교**로 한다. 공식 ZIP의 `README.md`는 2.0.0 빌드 시점 판본이라
+이후 저장소 변경과 다를 수 있다.
 
 ## 검증한 것
 
