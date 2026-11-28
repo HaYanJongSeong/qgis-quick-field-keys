@@ -1,5 +1,8 @@
 # Quick Field Keys
 
+이 저장소를 처음 보는 경우 `AGENTS.md`(현재 배포 상태·검증 범위·변경 규칙)를 먼저 읽는다.
+빌드·시험·패키징은 아래 Development 절과 `PREUPLOAD_CHECKLIST.md`를 따른다.
+
 지정한 QGIS 레이어의 객체를 탐색하고 단축키로 속성값을 반복 입력하는 플러그인입니다. 2.0.0은 Python 단독으로 실행하며 플러그인 자체의 Rust 확장·DLL을 설치하거나 불러오지 않습니다.
 
 [설치 ZIP](https://github.com/HaYanJongSeong/qgis-quick-field-keys/releases/latest) · [변경 이력](CHANGELOG.md) · [오류 제보](https://github.com/HaYanJongSeong/qgis-quick-field-keys/issues) · [English](#english)

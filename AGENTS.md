@@ -1,0 +1,73 @@
+# 에이전트 인수인계 — Quick Field Keys (QGIS)
+
+이 문서를 먼저 읽고, `README.md`(사용법·검증 범위), `PREUPLOAD_CHECKLIST.md`(업로드 전 점검),
+`CHANGELOG.md`(버전 이력)를 이어서 본다. 개발에 필요한 것은 이 저장소 안에 모두 있다.
+
+## 무엇인가
+
+QGIS용 Python 플러그인. 지정 레이어를 순회하며 속성을 프리셋·키보드로 편집하고, 필드 잠금,
+SQL 필터, 객체 Undo, 원본 파일 즉시 저장을 제공한다. 순수 Python이며 별도 바이너리나 네트워크
+의존성이 없다. Rust 소스는 이 배포에 포함되지 않는다.
+
+## 현재 배포 상태 (2026-11-28 확인)
+
+| 항목 | 값 |
+|---|---|
+| 버전 | 2.0.0 |
+| 공식 페이지 | https://plugins.qgis.org/plugins/quick_field_keys/version/2.0.0/ — **Approved yes** |
+| 공식 배포 ZIP | 68,105바이트, SHA-256 `d2258322b8de1c13d71d2b3f8cbabd7c5eb6237786ec0b8b6aaee0d112dd3d1d` |
+| 목록 페이지 최신 버전 | 2.0.0 |
+| `metadata.txt` | `qgisMinimumVersion=3.44`, `qgisMaximumVersion=4.99`, `experimental=False` |
+| 저장소 `main` | `e2a427743eda4d07ab53760b986fc9103f0af4b6` |
+| GitHub 저장소 | https://github.com/HaYanJongSeong/qgis-quick-field-keys |
+
+공식 배포 ZIP은 저장소에서 만든 것과 해시가 같다. `build_release.py`는 기존 ZIP을 덮어쓰지
+않으므로(`ZipFile(archive, 'x')`) 같은 버전을 다시 만들 수 없다. 새 ZIP은 버전을 올린 뒤 만든다.
+
+## 검증한 것
+
+- Windows QGIS 4.2.3 / Qt 6.11의 격리 프로세스에서 회귀·정책·위젯·반복 로드/언로드와 임시
+  GeoPackage 저장·재열기 시험 통과.
+- `metadata.txt` 필수 항목, 공개 URL, GPL-3.0 전문, ZIP 내 파일 목록·바이트 일치·무결성 검사
+  (`build_release.py` 내부 검사).
+- 공식 배포 ZIP을 내려받아 SHA-256과 `metadata.txt`의 `version=2.0.0`, `experimental=False` 확인.
+
+## 검증하지 않은 것 — 통과했다고 쓰지 말 것
+
+- **사용자 직접 사용 테스트 없음.** 작성자가 손으로 시험한 기록이 아니다.
+- QGIS 3.44(Linux/Qt5 계열), macOS, Linux.
+- 물리 키보드 단축키 실사용, Plugin Manager를 통한 설치 경로.
+- 대용량 레이어나 실제 업무 데이터에서의 성능.
+
+## 이어서 개발하는 방법
+
+QGIS가 설치된 환경에서, QGIS 실행 중이 아니라 별도 프로세스 Python으로 실행한다:
+
+```text
+python tests/run_python_qgis.py test_python_ui_lifecycle.py test_python_policies.py test_qgis.py test_navigation.py test_optimization.py test_bulk_reads.py
+python build_release.py /path/to/output
+```
+
+시험은 프로필·프로젝트·픽스처를 격리하며, import 전에 이 플러그인의 네이티브 로드를 차단한다.
+`test_navigation.py`가 가장 큰 비중을 차지하므로 탐색·프리셋·Undo를 건드리면 반드시 돌린다.
+
+## 릴리스 순서
+
+1. `quick_field_keys/metadata.txt`의 `version`을 올리고 `CHANGELOG.md`에 항목을 추가한다.
+2. 시험을 모두 통과시킨다.
+3. `python build_release.py <출력폴더>`로 ZIP을 만들고 SHA-256을 기록한다.
+4. `main`에 커밋·푸시한다.
+5. plugins.qgis.org에 ZIP을 업로드하고 승인 결과를 확인한다. 업로드·승인은 계정 작업이며,
+   업로드가 곧 승인은 아니다.
+6. 저장소 README의 검증 범위 표기를 실제 검증한 범위로 갱신한다.
+
+## 변경 시 지킬 것
+
+- 공개된 버전의 ZIP 바이트를 바꾸지 않는다. 수정은 새 버전으로 낸다.
+- `build_release.py`의 포함 목록에 없는 파일(생성물·`__pycache__`·Rust 소스)은 패키지에 넣지 않는다.
+  스크립트가 검사하므로 목록을 늘릴 때는 이유를 커밋 메시지에 남긴다.
+- 저장은 프로젝트 저장이 아니라 **원본 파일 즉시 쓰기**다. 대상 레이어·출처 확인과 실패 처리
+  순서를 유지하고, 확인창을 추가하지 않는다(사용자 요구: Save는 즉시 반영).
+- 필터 적용은 `↻` 버튼으로 유지한다. 긴 `Apply filter / reload` 문구로 되돌리지 않는다.
+- 조건 입력 간이창은 사용자가 거절했다. QGIS식 표현식 편집기로 대체하지 않는 한 다시 넣지 않는다.
+- 미지원·미검증 항목은 README에 그대로 남긴다. QGIS 3.44 지원을 주장하려면 실제 시험이 필요하다.
