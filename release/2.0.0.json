@@ -1,0 +1,222 @@
+{
+  "id": "quick_field_keys",
+  "version": "2.0.0",
+  "release": "v2.0.0",
+  "commit": "e2a427743eda4d07ab53760b986fc9103f0af4b6",
+  "asset": {
+    "bytes": 68105,
+    "sha256": "d2258322b8de1c13d71d2b3f8cbabd7c5eb6237786ec0b8b6aaee0d112dd3d1d"
+  },
+  "entries": [
+    {
+      "name": "quick_field_keys/__init__.py",
+      "bytes": 147,
+      "sha256": "a1de36b24a00f750d47ae2c8e1689339a2f6b03e9f733be35f67d50dcc9f05fa",
+      "line_endings": "lf",
+      "sha256_lf": "a1de36b24a00f750d47ae2c8e1689339a2f6b03e9f733be35f67d50dcc9f05fa"
+    },
+    {
+      "name": "quick_field_keys/plugin.py",
+      "bytes": 25533,
+      "sha256": "21a0c5a595743defb3adb6229c2633b615a5653d77468243d46b12ad2f0ded81",
+      "line_endings": "mixed",
+      "sha256_lf": "b27c5c5e11a9ea9182c5ad870de8807839f163f7b9365a064ad89e47e9a73015"
+    },
+    {
+      "name": "quick_field_keys/bulk_reads.py",
+      "bytes": 1366,
+      "sha256": "2768e9124d51c0394547103a6cfd0ebed2ba3e2f617368cd4c2bf897738f140a",
+      "line_endings": "mixed",
+      "sha256_lf": "6cd96bfedd56565133ef1c9d13b5b815ca1249554a99f9d9c858953d0bde77f6"
+    },
+    {
+      "name": "quick_field_keys/navigation.py",
+      "bytes": 49871,
+      "sha256": "cb5eba63d122a1d5fbb3e6058b19c10daca78bac9a46edf0fbc0dc00b34cef60",
+      "line_endings": "mixed",
+      "sha256_lf": "f35dbeac2d448b7e50589edd7f5782e4987e97184f8827bc82ec1c135914e5d0"
+    },
+    {
+      "name": "quick_field_keys/field_editor.py",
+      "bytes": 20349,
+      "sha256": "71ff495e03ded80a74c4d8d88d1d0bc35156fb46b9748e84223a547e60439ab2",
+      "line_endings": "mixed",
+      "sha256_lf": "a105ffa65b89fda8e532ca725e27b04a20010e9e78e2edc9b8e6b17eedb050dd"
+    },
+    {
+      "name": "quick_field_keys/shortcuts.py",
+      "bytes": 8036,
+      "sha256": "35574b1d3a525603b9c3dc02c778bbda5ff6899d51f4a4e4b54e7100e359cf83",
+      "line_endings": "mixed",
+      "sha256_lf": "fd16837da79485783236215ed8cef8574906c595fa06b75150f890741cf99e7b"
+    },
+    {
+      "name": "quick_field_keys/map_themes.py",
+      "bytes": 1675,
+      "sha256": "0b79070b2bb1200b1c94c3fedca9445926482c622330c7cd0a0fd265739e5956",
+      "line_endings": "crlf",
+      "sha256_lf": "b8907a36ec9b6475a8b0de301baa4125a71904ef337cc05b1accc7c33cc8913e"
+    },
+    {
+      "name": "quick_field_keys/rust_core.py",
+      "bytes": 2052,
+      "sha256": "13e75720e8099bcd790dfef903f99886d2eb8b65f6375663ed3a74f9096acf45",
+      "line_endings": "mixed",
+      "sha256_lf": "9e5689186d46f6bd8711faae44d849b7727bf2c6489ac311fe0fec7c581bd162"
+    },
+    {
+      "name": "quick_field_keys/rust_session.py",
+      "bytes": 1621,
+      "sha256": "48ce711fda44028fc51ea4982017c15c718436853e1c78ed8635034535f243cc",
+      "line_endings": "lf",
+      "sha256_lf": "48ce711fda44028fc51ea4982017c15c718436853e1c78ed8635034535f243cc"
+    },
+    {
+      "name": "quick_field_keys/rust_drafts.py",
+      "bytes": 690,
+      "sha256": "2384500006f3f298e21733d96a3a089775839eff38f7b5dfeb2dcb10997ed5ac",
+      "line_endings": "lf",
+      "sha256_lf": "2384500006f3f298e21733d96a3a089775839eff38f7b5dfeb2dcb10997ed5ac"
+    },
+    {
+      "name": "quick_field_keys/rust_shortcuts.py",
+      "bytes": 434,
+      "sha256": "36eaef348e90484b452153e0d9b297eccc9a8296727ed7314cfb763a31e20fbf",
+      "line_endings": "lf",
+      "sha256_lf": "36eaef348e90484b452153e0d9b297eccc9a8296727ed7314cfb763a31e20fbf"
+    },
+    {
+      "name": "quick_field_keys/rust_themes.py",
+      "bytes": 459,
+      "sha256": "d34bd728ebb9cdb8401c228d477b893fb071cb368b0ee6fa9244fa80c48bed25",
+      "line_endings": "lf",
+      "sha256_lf": "d34bd728ebb9cdb8401c228d477b893fb071cb368b0ee6fa9244fa80c48bed25"
+    },
+    {
+      "name": "quick_field_keys/metadata.txt",
+      "bytes": 5984,
+      "sha256": "a150334668218082c84e0b091b2894d443447761a811ad2cc23d2140831acd5f",
+      "line_endings": "lf",
+      "sha256_lf": "a150334668218082c84e0b091b2894d443447761a811ad2cc23d2140831acd5f"
+    },
+    {
+      "name": "quick_field_keys/icon.svg",
+      "bytes": 577,
+      "sha256": "c211c5b32e45efe9d7fcf1d094e3a27eb2000fd8fa80824664eada867bda3d0c",
+      "line_endings": "lf",
+      "sha256_lf": "c211c5b32e45efe9d7fcf1d094e3a27eb2000fd8fa80824664eada867bda3d0c"
+    },
+    {
+      "name": "quick_field_keys/previous_view.svg",
+      "bytes": 604,
+      "sha256": "fdca761c6decb64bf174251e27ece5b1111138868df993a20f62b52fdd5ca67a",
+      "line_endings": "lf",
+      "sha256_lf": "fdca761c6decb64bf174251e27ece5b1111138868df993a20f62b52fdd5ca67a"
+    },
+    {
+      "name": "quick_field_keys/visible_fields.svg",
+      "bytes": 371,
+      "sha256": "2e713a697f35e1ffa443a84070a497dd87e1718c78dd635fd670a6a4e169aa75",
+      "line_endings": "lf",
+      "sha256_lf": "2e713a697f35e1ffa443a84070a497dd87e1718c78dd635fd670a6a4e169aa75"
+    },
+    {
+      "name": "quick_field_keys/field_locked.svg",
+      "bytes": 364,
+      "sha256": "658f551d100a561894307c51ef9cfc975d5a44a6e9e68d4105df6a5910f63f1c",
+      "line_endings": "lf",
+      "sha256_lf": "658f551d100a561894307c51ef9cfc975d5a44a6e9e68d4105df6a5910f63f1c"
+    },
+    {
+      "name": "quick_field_keys/field_unlocked.svg",
+      "bytes": 385,
+      "sha256": "b13bd46c233c3fa4712472ce2312e7ec8b2ed4436581cd5a059f3f206038704c",
+      "line_endings": "lf",
+      "sha256_lf": "b13bd46c233c3fa4712472ce2312e7ec8b2ed4436581cd5a059f3f206038704c"
+    },
+    {
+      "name": "quick_field_keys/settings.svg",
+      "bytes": 418,
+      "sha256": "f0abb544456f7d245c14df2650d8758a5ea3b50789f8e8f598d1f75df2ee1f3a",
+      "line_endings": "lf",
+      "sha256_lf": "f0abb544456f7d245c14df2650d8758a5ea3b50789f8e8f598d1f75df2ee1f3a"
+    },
+    {
+      "name": "quick_field_keys/flash_features.svg",
+      "bytes": 400,
+      "sha256": "72b3cd6c03d1e66d12c506977cb4dc869a6de861fc341fe5de0f5a6d2c619c64",
+      "line_endings": "lf",
+      "sha256_lf": "72b3cd6c03d1e66d12c506977cb4dc869a6de861fc341fe5de0f5a6d2c619c64"
+    },
+    {
+      "name": "quick_field_keys/rust_view.py",
+      "bytes": 631,
+      "sha256": "db64661270d83350444933ac157d851e3cadcf1f081dc67d046b2b6f58dc0e19",
+      "line_endings": "lf",
+      "sha256_lf": "db64661270d83350444933ac157d851e3cadcf1f081dc67d046b2b6f58dc0e19"
+    },
+    {
+      "name": "quick_field_keys/rust_save.py",
+      "bytes": 336,
+      "sha256": "de434dbf79629e825fdfbd8881f16850c863471c5d7da68be3e2863ea1d07d3f",
+      "line_endings": "lf",
+      "sha256_lf": "de434dbf79629e825fdfbd8881f16850c863471c5d7da68be3e2863ea1d07d3f"
+    },
+    {
+      "name": "quick_field_keys/rust_store.py",
+      "bytes": 1273,
+      "sha256": "8e8cf9f4b7996c28b878a720c7bb0a0786779daf2fac604ea568938b5b1cafe0",
+      "line_endings": "lf",
+      "sha256_lf": "8e8cf9f4b7996c28b878a720c7bb0a0786779daf2fac604ea568938b5b1cafe0"
+    },
+    {
+      "name": "quick_field_keys/rust_identity.py",
+      "bytes": 1159,
+      "sha256": "9d34bd9706b19b1c8c446fa71f8c8a4ece6e6903cac4c6126b450b69f7a53e3a",
+      "line_endings": "lf",
+      "sha256_lf": "9d34bd9706b19b1c8c446fa71f8c8a4ece6e6903cac4c6126b450b69f7a53e3a"
+    },
+    {
+      "name": "quick_field_keys/rust_presets.py",
+      "bytes": 1680,
+      "sha256": "7276d4b74537720d7bdb698be4c0949c77085644f98a1602bc10a5b5acef6bb8",
+      "line_endings": "lf",
+      "sha256_lf": "7276d4b74537720d7bdb698be4c0949c77085644f98a1602bc10a5b5acef6bb8"
+    },
+    {
+      "name": "quick_field_keys/rust_edits.py",
+      "bytes": 2800,
+      "sha256": "c39e14ed1c60e395d15ea72b2dfce0d68af13e8d83fd8ffe996bf9e82cbc3325",
+      "line_endings": "lf",
+      "sha256_lf": "c39e14ed1c60e395d15ea72b2dfce0d68af13e8d83fd8ffe996bf9e82cbc3325"
+    },
+    {
+      "name": "quick_field_keys/README.md",
+      "bytes": 10921,
+      "sha256": "6a48a69692833a69070389a1870315c91d0f8bbc4dceeebe560bb3e45b612e0c",
+      "line_endings": "lf",
+      "sha256_lf": "6a48a69692833a69070389a1870315c91d0f8bbc4dceeebe560bb3e45b612e0c"
+    },
+    {
+      "name": "quick_field_keys/LICENSE",
+      "bytes": 34674,
+      "sha256": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
+      "line_endings": "lf",
+      "sha256_lf": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0"
+    },
+    {
+      "name": "quick_field_keys/LICENSE.FeatureNavEd",
+      "bytes": 1088,
+      "sha256": "8177701ea5fd3adc71bd681a381341660498ff95e8dcb9279a95b8a2b7105aee",
+      "line_endings": "crlf",
+      "sha256_lf": "7740c28ba251a7bbf708d223fead1bcdd926e75a71886a1537659d59b03f9d93"
+    },
+    {
+      "name": "quick_field_keys/CHANGELOG.md",
+      "bytes": 20740,
+      "sha256": "a71e57eb290082f3cf7a6ba1d957f22dd223e134fab7856358a4375193de5920",
+      "line_endings": "lf",
+      "sha256_lf": "a71e57eb290082f3cf7a6ba1d957f22dd223e134fab7856358a4375193de5920"
+    }
+  ]
+}

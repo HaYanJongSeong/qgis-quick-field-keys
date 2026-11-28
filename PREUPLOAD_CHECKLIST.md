@@ -1,5 +1,23 @@
 # QGIS repository pre-upload checklist
 
+## 2.0.0 release record (2026-11-17, recorded 2026-11-28)
+
+The sections below describe 1.7.9 and earlier. This is the record for the published 2.0.0.
+
+- Source: commit `e2a427743eda4d07ab53760b986fc9103f0af4b6`, tag `v2.0.0`, Python-only.
+- Tests: `tests/run_python_qgis.py` ran `test_python_ui_lifecycle.py`, `test_python_policies.py`,
+  `test_qgis.py`, `test_navigation.py`, `test_optimization.py`, `test_bulk_reads.py` on Windows with
+  QGIS 4.2.3 / Qt 6.11 / PyQt 6.11. Result: pass.
+- Build: `build_release.py` produced `quick_field_keys_2.0.0.zip`, 68,105 bytes, SHA-256
+  `d2258322b8de1c13d71d2b3f8cbabd7c5eb6237786ec0b8b6aaee0d112dd3d1d`. The archive holds 30 entries
+  under a single `quick_field_keys/` top level, with no compiled files or backups.
+- Portal: uploaded 2026-11-17; the version page reported `Approved yes` when checked on 2026-11-28.
+  The portal's security/Qt6 scan output is not stored in this repository.
+- Re-verification: `release/2.0.0.json` records the archive hash and every entry's hash;
+  `tools/verify_release.py` checks a downloaded archive against it and reported `RESULT OK`.
+- **Not done for 2.0.0:** QGIS 3.44 LTR, Linux/macOS, physical keyboard use, Plugin Manager
+  installation, large real-world layers, and any user acceptance testing. Do not claim them.
+
 ## 1.7.9 release checks (2026-11-12)
 
 - Update existing plugin **6547**, `quick_field_keys`; do not create a new listing.

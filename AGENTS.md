@@ -97,6 +97,25 @@ python build_release.py /path/to/output
   승인 상태를 추정하지 않는다. 업로드 후 `Approved yes`를 실제 페이지에서 확인한다.
 - 새 버전 공개 전 사용자 직접 시험 여부는 사용자가 결정한다. 대신 결정하지 않는다.
 
+## 공개본 검증
+
+`release/2.0.0.json`에 공개 ZIP의 SHA-256과 엔트리 30개의 해시(원본 바이트와 LF 정규화)를 기록했다.
+ZIP 바이트는 재현되지 않으므로 이 기록이 "우리가 올린 그 파일인가"의 기준이다.
+
+```text
+python tools/verify_release.py release/2.0.0.json quick_field_keys_2.0.0.zip
+```
+
+재빌드 대조는 **릴리스 커밋에서** 한다. 현재 `main`은 릴리스 이후 문서가 바뀌어 내용이 다르다.
+
+```text
+git fetch --tags
+git worktree add --detach /tmp/rel v2.0.0
+python tools/verify_release.py release/2.0.0.json --build
+```
+
+`--build`는 ZIP 해시·크기 차이를 `note:`로만 표시하고, 엔트리 내용이 다르면 실패한다.
+
 ## 릴리스 순서
 
 1. `quick_field_keys/metadata.txt`의 `version`을 올리고 `CHANGELOG.md`에 항목을 추가한다.
@@ -117,3 +136,10 @@ python build_release.py /path/to/output
 - 필터 적용은 `↻` 버튼으로 유지한다. 긴 `Apply filter / reload` 문구로 되돌리지 않는다.
 - 조건 입력 간이창은 사용자가 거절했다. QGIS식 표현식 편집기로 대체하지 않는 한 다시 넣지 않는다.
 - 미지원·미검증 항목은 README에 그대로 남긴다. QGIS 3.44 지원을 주장하려면 실제 시험이 필요하다.
+
+## 자동 검사(CI)
+
+워크플로 파일은 GitHub 토큰에 `workflow` 스코프가 있어야 푸시된다. 현재 토큰에는 없으므로 CI를
+쓰지 않고, 위 명령들을 손으로 돌린다. CI를 켜려면 `gh auth refresh -s workflow`로 스코프를
+추가한 뒤 `.github/workflows/`에 같은 단계를 넣는다. 호스트 시험(RustGIS 설치·QGIS)은 CI에서
+돌릴 수 없으므로 어차피 수동 게이트다.
