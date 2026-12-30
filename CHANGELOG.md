@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.1
+
+- Alt+1~9 프리셋을 프리셋별 `대상 레이어 / 컬럼 / 값`으로 지정합니다. 설정 대화상자의 각 행에 대상 레이어 콤보, 컬럼 콤보, 값 입력, Set NULL 체크박스가 있습니다. 레이어 콤보의 `(지정 레이어)`는 탐색 패널의 지정 레이어를 쓰는 기존 동작이고, 그 외에는 프로젝트의 모든 벡터 레이어를 이름으로 표시합니다. 레이어를 바꾸면 그 레이어의 쓰기 가능한 컬럼 목록으로 갱신하며 이전 컬럼명이 있으면 유지합니다.
+- 저장 형식에 `layer`(레이어 id, 지정 레이어는 `''`)를 추가했습니다. `layer`가 없는 2.0.0 이하 프리셋은 지정 레이어를 사용하는 하위호환을 유지합니다. 설정 저장 시 각 프리셋의 대상 레이어 기준으로 필드 존재와 값 변환을 검증합니다.
+- 프리셋 적용은 지정한 대상 레이어의 `selectedFeatureIds()`만 사용합니다. 대상 레이어에 선택된 객체가 없거나 대상 레이어가 없거나 무효하면 경고 후 변경하지 않습니다. 다른 레이어에 선택된 객체가 있어도 그 레이어의 값은 바꾸지 않습니다. 활성 레이어가 대상 레이어와 다르고 활성 레이어에도 선택된 객체가 있으면, 사용자가 보이는 선택 레이어에 적용된다고 오해한 채 다른 레이어를 조용히 수정하지 않도록 경고하고 중단합니다.
+- 필드 잠금, 쓰기 가능 필드 검사, 값 변환, 즉시/대기 적용, 객체 Undo와 메시지 표시는 유지합니다. 노트와 버튼 도움말을 새 동작에 맞게 갱신했습니다.
+- Python 회귀·정책·위젯·수명주기·임시 GeoPackage 저장·재열기 시험을 Debian trixie 컨테이너의 QGIS 4.5.0-Master / Qt 6.8.2 격리 환경(`QT_QPA_PLATFORM=offscreen`)에서 실행해 통과했습니다. 이번 버전은 Windows QGIS 4.2.3, QGIS 3.44, macOS, 물리 키보드, Plugin Manager 설치를 재검증하지 않았습니다.
+
+### English
+
+- Alt+1-9 presets now choose a target layer, column and value per preset. Each settings-dialog row has a target-layer combo, a column combo, a value input and a Set NULL checkbox. The first layer entry, `(지정 레이어)`, keeps the navigator's designated-layer behavior; other entries list every project vector layer by name and store its layer id. Changing the layer refreshes the column combo with that layer's writable fields and keeps the previous field name when possible.
+- The saved JSON adds `layer` (layer id, or `''` for the designated layer). Presets saved before 2.0.1 without `layer` keep the designated-layer fallback. Settings validation checks field existence and value conversion against each preset's own target layer.
+- Applying a preset uses only `selectedFeatureIds()` from its target layer. A missing/invalid target layer or a target layer with no selected features warns and changes nothing. A selection on another layer is never modified. If a different layer is active and also has selected features, the shortcut warns and stops so a visible active-layer selection cannot silently edit another layer.
+- Field locks, writable-field checks, value conversion, immediate/pending application, feature Undo and messageBar handling are preserved. Dialog notes and button tooltips describe the new behavior.
+- Python regression, policy, widget, lifecycle and temporary GeoPackage Save/reopen tests passed in an isolated Debian trixie container with QGIS 4.5.0-Master / Qt 6.8.2 (`QT_QPA_PLATFORM=offscreen`). Windows QGIS 4.2.3, QGIS 3.44, macOS, physical keyboard use and Plugin Manager installation were not re-verified for this release.
+
 ## 2.0.0
 
 - 실행되지 않는 네이티브 분기 91곳과 고정 슬롯 102개를 제거하고 단순 전달·대체 신호 계층을 직접 Python 호출로 바꿨습니다. 미사용 모듈 4개는 배포에서 제외하되 기존 Rust 개발 자료는 보존합니다.

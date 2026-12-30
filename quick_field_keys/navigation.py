@@ -69,7 +69,7 @@ class QuickFieldNavigator(QDockWidget):
         self.layer_combo.setProject(self.project)
         self.layer_combo.setFilters(QgsMapLayerProxyModel.Filter.VectorLayer)
         self.layer_combo.setAllowEmptyLayer(True)
-        self.layer_combo.setToolTip('Target layer — Navigation and preset writes use this layer even when another QGIS layer is active or this panel is hidden.\n반영 대상 레이어 — 탐색과 프리셋 입력은 여기서 지정한 레이어에 반영합니다. 다른 레이어를 활성화하거나 패널을 숨겨도 대상은 유지됩니다.')
+        self.layer_combo.setToolTip('Designated target layer — Navigation and "(지정 레이어)" presets use this layer even when another QGIS layer is active or this panel is hidden.\n반영 대상 레이어 — 탐색과 "(지정 레이어)" 프리셋은 여기서 지정한 레이어에 반영합니다. 다른 레이어를 활성화하거나 패널을 숨겨도 대상은 유지됩니다.')
         layer_layout.addWidget(self.layer_combo)
         self.sort_field = QComboBox()
         self.sort_field.setToolTip('Sort field — Choose the column used to order features.\n정렬 필드 — 객체 순서의 기준이 될 컬럼을 선택합니다.')
@@ -200,7 +200,7 @@ class QuickFieldNavigator(QDockWidget):
         presets = QPushButton('Shortcuts for value apply to Field')
         presets.setObjectName('value_presets')
         self.presets_button = presets
-        presets.setToolTip('Shortcuts for value apply to Field: configure fields and values for immediate, undoable preset edits. Default keys are Alt+1–9; file save remains manual.\n필드 값 적용 단축키: 프리셋 필드와 값을 지정합니다. 기본 키 Alt+1~9로 즉시 편집하며 Undo로 되돌릴 수 있습니다. 파일 저장은 별도입니다.')
+        presets.setToolTip('Shortcuts for value apply to Field: configure a target layer, field and value for immediate, undoable preset edits. Default keys are Alt+1–9; file save remains manual.\n필드 값 적용 단축키: 프리셋별 대상 레이어·필드·값을 지정합니다. 기본 키 Alt+1~9로 즉시 편집하며 Undo로 되돌릴 수 있습니다. 파일 저장은 별도입니다.')
         presets.clicked.connect(plugin.configure)
         row.addWidget(presets, 1)
         self.columns_button = QToolButton(self)

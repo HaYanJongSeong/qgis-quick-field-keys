@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from qgis.core import QgsSettings, QgsVariantUtils, QgsVectorLayer
+from qgis.core import QgsProject, QgsSettings, QgsVariantUtils, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 try:
@@ -45,6 +45,13 @@ def locked_names(layer):
     except (TypeError, ValueError):
         return set()
     return rust_core.locked_names(raw)
+
+
+def usable_vector(layer):
+    try:
+        return isinstance(layer, QgsVectorLayer) and layer.isValid()
+    except RuntimeError:
+        return False
 
 
 class QuickFieldKeys:
@@ -416,53 +423,113 @@ class QuickFieldKeys:
     def active_vector(self):
         # Once the panel exists, its chosen layer is the target even while hidden.
         layer = self.dock_widget.layer if self.dock_widget is not None else self.iface.activeLayer()
-        try:
-            valid = isinstance(layer, QgsVectorLayer) and layer.isValid()
-        except RuntimeError:
-            valid = False
-        if not valid:
+        if not usable_vector(layer):
             self.warn('Choose a valid target layer in the navigator. / 이동 패널에서 유효한 반영 대상 레이어를 지정하세요.')
             return None
         return layer
 
+    def project(self):
+        if self.dock_widget is not None:
+            try:
+                return self.dock_widget.project
+            except RuntimeError:
+                pass
+        return QgsProject.instance()
+
+    def project_vector_layers(self):
+        project = self.project()
+        layers = []
+        try:
+            ordered = project.layerTreeRoot().layerOrder()
+        except (AttributeError, RuntimeError):
+            ordered = []
+        for layer in ordered:
+            if usable_vector(layer):
+                layers.append(layer)
+        known = {layer.id() for layer in layers}
+        for layer in project.mapLayers().values():
+            if usable_vector(layer) and layer.id() not in known:
+                layers.append(layer)
+        return layers
+
+    @staticmethod
+    def populate_preset_fields(combo, layer, selected=''):
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem('(Disabled)', '')
+        if usable_vector(layer):
+            for index in writable_indices(layer):
+                field = layer.fields()[index]
+                combo.addItem(f'{field.name()} ({field.typeName()})', field.name())
+        found = combo.findData(selected) if selected else -1
+        combo.setCurrentIndex(max(0, found))
+        combo.blockSignals(False)
+
     def preset_dialog(self, layer):
         dialog = QDialog(self.iface.mainWindow())
         dialog.setWindowTitle(MENU)
-        dialog.resize(700, 450)
+        dialog.resize(920, 480)
         layout = QVBoxLayout(dialog)
-        note = QLabel(f'Target layer: {layer.name()}\n'
-                      'Presets use the navigator\'s designated layer, not the active layer panel item.\n'
-                      'Shortcuts change only selected features in that designated layer.\n'
+        note = QLabel(f'Designated target layer: {layer.name()}\n'
+                      'Each preset can choose a project layer and one of its writable columns, or "(지정 레이어)" '
+                      'to use the navigator\'s designated layer.\n'
+                      'Shortcuts change only selected features in the preset target layer.\n'
+                      'If a different active layer has selected features, the shortcut stops with a warning.\n'
                       'Existing values are overwritten. Changes are not saved automatically.')
         note.setWordWrap(True)
         layout.addWidget(note)
         form = QFormLayout()
         layout.addLayout(form)
+        project = self.project()
+        layers = self.project_vector_layers()
         controls = {}
         for key in KEYS:
             preset = self.presets.get(key, {})
             if not isinstance(preset, dict):
                 preset = {}
+            saved_layer = preset.get('layer', '')
+            if not isinstance(saved_layer, str):
+                saved_layer = ''
+            layer_combo = QComboBox()
+            layer_combo.setObjectName(f'preset_{key}_layer')
+            layer_combo.setToolTip('Preset target layer — "(지정 레이어)" uses the navigator\'s designated layer. Other entries are project vector layers.\n프리셋 대상 레이어 — "(지정 레이어)"는 탐색 패널에서 지정한 레이어를 사용합니다. 다른 항목은 프로젝트의 벡터 레이어입니다.')
+            layer_combo.addItem('(지정 레이어)', '')
+            for candidate in layers:
+                layer_combo.addItem(candidate.name(), candidate.id())
+            if saved_layer and layer_combo.findData(saved_layer) < 0:
+                layer_combo.addItem(f'{saved_layer} (missing layer)', saved_layer)
+            layer_combo.setCurrentIndex(max(0, layer_combo.findData(saved_layer)))
             combo = QComboBox()
-            combo.addItem('(Disabled)', '')
-            for i in writable_indices(layer):
-                field = layer.fields()[i]
-                combo.addItem(f'{field.name()} ({field.typeName()})', field.name())
-            found = combo.findData(preset.get('field', ''))
-            combo.setCurrentIndex(max(0, found))
+            combo.setObjectName(f'preset_{key}_field')
+            combo.setToolTip('Preset column — Writable columns of the selected preset target layer.\n프리셋 컬럼 — 선택한 프리셋 대상 레이어의 쓰기 가능한 컬럼입니다.')
+            target_layer = layer if not saved_layer else project.mapLayer(saved_layer)
+            saved_field = preset.get('field', '')
+            if not isinstance(saved_field, str):
+                saved_field = ''
+            self.populate_preset_fields(combo, target_layer, saved_field)
+
+            def reload_fields(index, layer_combo=layer_combo, combo=combo):
+                layer_id = layer_combo.currentData() or ''
+                selected_layer = layer if not layer_id else project.mapLayer(layer_id)
+                self.populate_preset_fields(combo, selected_layer, combo.currentData())
+
+            layer_combo.currentIndexChanged.connect(reload_fields)
             text = QLineEdit(str(preset.get('value', '')))
+            text.setObjectName(f'preset_{key}_value')
             text.setPlaceholderText('Value')
             null = QCheckBox('Set NULL')
+            null.setObjectName(f'preset_{key}_null')
             null.setToolTip('Set NULL — Assign NULL instead of the entered text.\nNULL 지정 — 입력한 값 대신 NULL을 적용합니다.')
             null.setChecked(bool(preset.get('null', False)))
             text.setEnabled(not null.isChecked())
             null.toggled.connect(text.setDisabled)
             row = QHBoxLayout()
+            row.addWidget(layer_combo, 1)
             row.addWidget(combo, 1)
             row.addWidget(text, 1)
             row.addWidget(null)
             form.addRow(f'Preset {key} ({self.shortcut_key(f"preset_{key}") or "unassigned"})', row)
-            controls[key] = (combo, text, null)
+            controls[key] = (layer_combo, combo, text, null)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Ok).setToolTip('OK — Validate and save Alt+1–9 presets; do not edit feature values yet.\n확인 — Alt+1~9 프리셋을 검증하고 저장합니다. 객체 값은 아직 수정하지 않습니다.')
@@ -475,19 +542,24 @@ class QuickFieldKeys:
         if layer is None:
             return
         dialog, controls, buttons = self.preset_dialog(layer)
+        project = self.project()
         buttons.rejected.connect(dialog.reject)
 
         def save():
             presets = {}
             try:
-                for key, (combo, text, null) in controls.items():
+                for key, (layer_combo, combo, text, null) in controls.items():
+                    layer_id = layer_combo.currentData() or ''
+                    target = layer if not layer_id else project.mapLayer(layer_id)
                     name = combo.currentData()
                     if name:
-                        index = layer.fields().indexFromName(name)
+                        if not usable_vector(target):
+                            raise ValueError('The preset target layer no longer exists. Reopen the settings dialog.')
+                        index = target.fields().indexFromName(name)
                         if index < 0:
-                            raise ValueError('The field no longer exists. Reopen the settings dialog.')
-                        converted_value(layer.fields()[index], text.text(), null.isChecked())
-                    presets[key] = {'field': name, 'value': text.text(), 'null': null.isChecked()}
+                            raise ValueError('The field no longer exists in the preset target layer. Reopen the settings dialog.')
+                        converted_value(target.fields()[index], text.text(), null.isChecked())
+                    presets[key] = {'layer': layer_id, 'field': name, 'value': text.text(), 'null': null.isChecked()}
             except (ValueError, TypeError, OverflowError) as error:
                 self.warn(str(error))
                 return
@@ -498,15 +570,44 @@ class QuickFieldKeys:
         buttons.accepted.connect(save)
         dialog.exec()
 
+    def active_layer_blocks(self, target):
+        # Presets can target a layer other than the active one. If the active layer also
+        # has selected features, stop instead of silently editing the other layer: the
+        # user likely expects the shortcut to affect the selected layer they see.
+        try:
+            active = self.iface.activeLayer()
+        except (AttributeError, RuntimeError):
+            return False
+        if active is None or active is target:
+            return False
+        try:
+            return usable_vector(active) and bool(active.selectedFeatureIds())
+        except RuntimeError:
+            return False
+
     def apply(self, key):
-        layer = self.active_vector()
-        if layer is None:
+        preset = self.presets.get(key, {})
+        if not isinstance(preset, dict):
+            preset = {}
+        layer_id = preset.get('layer', '')
+        if not isinstance(layer_id, str):
+            layer_id = ''
+        if layer_id:
+            layer = self.project().mapLayer(layer_id)
+            if not usable_vector(layer):
+                self.warn('The preset target layer is missing or invalid. Nothing was changed.')
+                return
+        else:
+            layer = self.active_vector()
+            if layer is None:
+                return
+        if self.active_layer_blocks(layer):
+            self.warn('Another layer is active and has selected features. Clear that selection or activate the preset target layer. Nothing was changed.')
             return
         ids = layer.selectedFeatureIds()
         if rust_presets.check(rust_presets.Phase.SELECTION, len(ids)) is rust_presets.Decision.NO_SELECTION:
-            self.warn('No features selected. Nothing was changed.')
+            self.warn('No features selected in the target layer. Nothing was changed.')
             return
-        preset = self.presets.get(key, {})
         if rust_presets.configuration(preset) is rust_presets.Decision.CONFIGURE:
             self.warn(f'Configure a field and value for Alt+{key} first.')
             self.configure()

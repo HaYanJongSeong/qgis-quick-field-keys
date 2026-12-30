@@ -167,11 +167,15 @@ original_dialog = module.QDialog
 class TestDialog(original_dialog):
     def exec(self):
         from qgis.PyQt.QtWidgets import QComboBox
-        combos = self.findChildren(QComboBox)
-        assert len(combos) == 9
-        assert all(combo.count() == 3 for combo in combos)
-        assert combos[0].currentData() == 'status'
-        assert combos[1].currentData() == 'number'
+        for key in module.KEYS:
+            layer_combo = self.findChild(QComboBox, f'preset_{key}_layer')
+            field_combo = self.findChild(QComboBox, f'preset_{key}_field')
+            assert layer_combo is not None and field_combo is not None
+            assert layer_combo.itemData(0) == '' and layer_combo.itemText(0) == '(지정 레이어)'
+            assert layer_combo.currentData() == ''
+            assert field_combo.count() == 3
+        assert self.findChild(QComboBox, 'preset_1_field').currentData() == 'status'
+        assert self.findChild(QComboBox, 'preset_2_field').currentData() == 'number'
         self.reject()
         return 0
 

@@ -5,20 +5,21 @@
 
 ## 무엇인가
 
-QGIS용 Python 플러그인. 지정 레이어를 순회하며 속성을 프리셋·키보드로 편집하고, 필드 잠금,
-SQL 필터, 객체 Undo, 원본 파일 즉시 저장을 제공한다. 순수 Python이며 별도 바이너리나 네트워크
-의존성이 없다. Rust 소스는 이 배포에 포함되지 않는다.
+QGIS용 Python 플러그인. 레이어를 순회하며 속성을 프리셋·키보드로 편집하고, 프리셋별 대상
+레이어·컬럼·값, 필드 잠금, SQL 필터, 객체 Undo, 원본 파일 즉시 저장을 제공한다. 순수 Python이며
+별도 바이너리나 네트워크 의존성이 없다. Rust 소스는 이 배포에 포함되지 않는다.
 
-## 현재 배포 상태 (2026-11-28 확인)
+## 현재 배포 상태 (2026-12-30 확인)
 
 | 항목 | 값 |
 |---|---|
-| 버전 | 2.0.0 |
-| 공식 페이지 | https://plugins.qgis.org/plugins/quick_field_keys/version/2.0.0/ — **Approved yes** |
-| 공식 배포 ZIP | 68,105바이트, SHA-256 `d2258322b8de1c13d71d2b3f8cbabd7c5eb6237786ec0b8b6aaee0d112dd3d1d` |
+| 저장소 버전 | 2.0.1 (`metadata.txt`), 로컬 ZIP 빌드 완료·미업로드 |
+| 공식 페이지 | https://plugins.qgis.org/plugins/quick_field_keys/version/2.0.0/ — **Approved yes** (2.0.1은 업로드·승인 전) |
+| 공식 배포 ZIP | 2.0.0: 68,105바이트, SHA-256 `d2258322b8de1c13d71d2b3f8cbabd7c5eb6237786ec0b8b6aaee0d112dd3d1d` |
 | 목록 페이지 최신 버전 | 2.0.0 |
-| `metadata.txt` | `qgisMinimumVersion=3.44`, `qgisMaximumVersion=4.99`, `experimental=False` |
-| 배포 시점 커밋 | `e2a427743eda4d07ab53760b986fc9103f0af4b6` (2.0.0). 현재 `main`은 이후 문서 커밋을 포함하므로 `git log -1`로 확인한다. |
+| 로컬 2.0.1 ZIP | `dist/quick_field_keys_2.0.1.zip` — 71,177바이트, SHA-256 `8f067bcbc9e6fc88badd12f2b66185f885a90331069b6a4fb90d9e895b9c4af8` (`.gitignore` 대상, 공개 배포본 아님) |
+| `metadata.txt` | `version=2.0.1`, `qgisMinimumVersion=3.44`, `qgisMaximumVersion=4.99`, `experimental=False` |
+| 배포 시점 커밋 | 공개 2.0.0은 `e2a427743eda4d07ab53760b986fc9103f0af4b6`. 2.0.1 로컬 커밋은 `git log -1`로 확인한다. |
 | GitHub 저장소 | https://github.com/HaYanJongSeong/qgis-quick-field-keys |
 
 `build_release.py`는 기존 ZIP을 덮어쓰지 않으므로(`ZipFile(archive, 'x')`) 같은 버전을 다시
@@ -32,26 +33,41 @@ SQL 필터, 객체 Undo, 원본 파일 즉시 저장을 제공한다. 순수 Pyt
 
 ## 검증 기록의 한계
 
-- `PREUPLOAD_CHECKLIST.md`의 상세 기록은 **1.7.9까지**이며 2.0.0 전용 점검표는 작성되지 않았다.
-  2.0.0은 시험·빌드·업로드·승인만 확인했고, 포털의 보안/Qt6 스캔 출력은 저장소에 없다.
+- `PREUPLOAD_CHECKLIST.md`의 상세 기록은 **1.7.9까지**이며 2.0.0·2.0.1 전용 점검표는 작성되지
+  않았다. 2.0.0은 시험·빌드·업로드·승인만 확인했고, 포털의 보안/Qt6 스캔 출력은 저장소에 없다.
+  2.0.1은 로컬 빌드·컨테이너 시험만 있고 업로드·승인 전이다.
 - 그 문서의 `os._exit(0)` 서술은 당시 별도 래퍼에 대한 것이다. 현재 `tests/run_python_qgis.py`와
   `tests/run_qgis.py`에는 그 호출이 없으므로, 정상 종료(teardown) 검증 여부를 그 문장으로
   주장하지 않는다.
+- Linux 컨테이너의 QGIS 4.5.0-Master 프로세스는 6개 시험을 한 프로세스로 실행하거나
+  `test_optimization.py`를 단독 실행한 뒤 teardown에서 exit 139(segfault)로 끝났다. 각 시험은
+  모두 PASS를 출력했고, 같은 증상이 2.0.0 기준 HEAD 재실행에서도 재현됐다. 정상 종료를 확인한
+  것으로 주장하지 않는다.
 
 ## 검증한 것
 
-- Windows QGIS 4.2.3 / Qt 6.11의 격리 프로세스에서 회귀·정책·위젯·반복 로드/언로드와 임시
-  GeoPackage 저장·재열기 시험 통과.
+- 2.0.1: Debian trixie 컨테이너 `qgis-nightly`(QGIS 4.5.0-Master / Qt 6.8.2 / PyQt 6.9.0)의
+  격리 환경(`QT_QPA_PLATFORM=offscreen`)에서 Python 시험 6개 스크립트 모두 PASS, QFK 네이티브
+  로드 0회. 개별 실행 시 lifecycle·policies·qgis·navigation·bulk_reads는 exit 0이고
+  `test_optimization.py`는 PASS 뒤 teardown exit 139.
+- 2.0.1 시험 범위: 프리셋별 대상 레이어 적용, 다른 레이어 선택 무변화, 활성 레이어 선택 시 경고
+  중단, `(지정 레이어)` 기본값, layer 없는 구버전 JSON 하위호환, 대화상자 레이어 변경 시 컬럼
+  갱신·대상 레이어 기준 검증, 기존 회귀·정책·위젯·반복 로드/언로드, 임시 GeoPackage 저장·재열기.
+- 2.0.0 기준: Windows QGIS 4.2.3 / Qt 6.11의 격리 프로세스에서 회귀·정책·위젯·반복
+  로드/언로드와 임시 GeoPackage 저장·재열기 시험 통과.
 - `metadata.txt` 필수 항목, 공개 URL, GPL-3.0 전문, ZIP 내 파일 목록·바이트 일치·무결성 검사
-  (`build_release.py` 내부 검사).
-- 공식 배포 ZIP을 내려받아 SHA-256과 `metadata.txt`의 `version=2.0.0`, `experimental=False` 확인.
+  (`build_release.py` 내부 검사). 로컬 2.0.1 ZIP은 30개 엔트리와 `version=2.0.1` 확인.
+- 공식 배포 ZIP 2.0.0을 내려받아 SHA-256과 `metadata.txt`의 `version=2.0.0`, `experimental=False`
+  확인.
 
 ## 검증하지 않은 것 — 통과했다고 쓰지 말 것
 
 - **사용자 직접 사용 테스트 없음.** 작성자가 손으로 시험한 기록이 아니다.
-- QGIS 3.44(Linux/Qt5 계열), macOS, Linux.
+- 2.0.1의 Windows QGIS 4.2.3 / Qt 6.11 재시험 없음(4.2.3 기록은 2.0.0 기준).
+- QGIS 3.44(Linux/Qt5 계열), macOS, Linux 데스크톱 GUI(Linux는 컨테이너 offscreen 헤드리스만 확인).
 - 물리 키보드 단축키 실사용, Plugin Manager를 통한 설치 경로.
 - 대용량 레이어나 실제 업무 데이터에서의 성능.
+- 2.0.1의 plugins.qgis.org 업로드·승인.
 
 ## 이어서 개발하는 방법
 
@@ -80,10 +96,22 @@ python build_release.py /path/to/output
   간이창을 다른 형태로 다시 넣지 않는다.
 - 레이어를 고르면 자동으로 준비된다. Hold/Capture 단계를 요구하지 않고, 활성 레이어와 편집
   대상을 분리한다.
+- Alt+1~9 프리셋은 프리셋별 대상 레이어·컬럼·값을 가진다. 레이어 콤보 첫 항목 `(지정 레이어)`는
+  탐색 패널의 지정 레이어를 쓰고, 그 외에는 프로젝트 벡터 레이어를 이름으로 표시한다. `layer`
+  항목이 없는 구버전 프리셋은 지정 레이어를 사용한다.
+- 프리셋 적용은 대상 레이어의 `selectedFeatureIds()`만 사용한다. 대상 레이어에 선택이 없거나
+  대상 레이어가 없거나 무효하면 경고 후 중단한다. 다른 레이어의 값은 바꾸지 않는다. 활성
+  레이어가 대상 레이어와 다르고 활성 레이어에 선택 피처가 있으면 경고하고 중단한다(사용자가
+  보이는 활성 레이어에 적용된다고 오해한 채 다른 레이어를 조용히 수정하지 않기 위함).
 
 ## 실행·검증 환경
 
-- 검증에 쓴 환경: Windows, `C:\Program Files\QGIS 4.2.3\bin\python-qgis.bat`.
+- Miriam 컨테이너 검증: `qgis-nightly`(Debian trixie, QGIS 4.5.0-Master, Qt 6.8.2, Python
+  `/usr/bin/python3`, QGIS Python 모듈 `/usr/share/qgis/python`). 저장소를 `podman cp`로 복사한
+  뒤 `PYTHONPATH=/usr/share/qgis/python QT_QPA_PLATFORM=offscreen /usr/bin/python3 tests/run_python_qgis.py ...`
+  로 실행한다. 전체 시험은 PASS를 출력하지만 위에 적은 teardown exit 139가 기준 HEAD에서도
+  재현된다.
+- 검증에 쓴 Windows 환경(2.0.0 기준): `C:\Program Files\QGIS 4.2.3\bin\python-qgis.bat`.
   설치 경로는 환경마다 다르므로 실제 경로를 확인해 쓴다. QGIS가 실행 중인 콘솔이 아니라
   별도 프로세스로 돌린다.
 - 시험은 `QT_QPA_PLATFORM=offscreen`과 임시 `QGIS_CUSTOM_CONFIG_PATH`로 격리되며, import 전에
@@ -100,7 +128,8 @@ python build_release.py /path/to/output
 ## 공개본 검증
 
 `release/2.0.0.json`에 공개 ZIP의 SHA-256과 엔트리 30개의 해시(원본 바이트와 LF 정규화)를 기록했다.
-ZIP 바이트는 재현되지 않으므로 이 기록이 "우리가 올린 그 파일인가"의 기준이다.
+ZIP 바이트는 재현되지 않으므로 이 기록이 "우리가 올린 그 파일인가"의 기준이다. 2.0.1 공개 기록은
+업로드 후 작성한다.
 
 ```text
 python tools/verify_release.py release/2.0.0.json quick_field_keys_2.0.0.zip
@@ -139,6 +168,10 @@ python -B /tmp/rel/tools/verify_release.py /tmp/rel/release/2.0.0.json --build
 - 필터 적용은 `↻` 버튼으로 유지한다. 긴 `Apply filter / reload` 문구로 되돌리지 않는다.
 - 조건 입력 간이창은 사용자가 거절했다. QGIS식 표현식 편집기로 대체하지 않는 한 다시 넣지 않는다.
 - 미지원·미검증 항목은 README에 그대로 남긴다. QGIS 3.44 지원을 주장하려면 실제 시험이 필요하다.
+- 프리셋은 `{'layer','field','value','null'}` 형식을 유지한다(`layer`는 레이어 id, 지정 레이어는
+  `''`). `apply`는 대상 레이어의 `selectedFeatureIds()`만 사용하고, 활성 레이어가 대상과 다르며
+  활성 레이어에 선택 피처가 있으면 경고 후 중단하는 안전장치를 유지한다. 다른 레이어의 값이
+  바뀌면 안 된다.
 
 ## 자동 검사(CI)
 

@@ -1,5 +1,6 @@
 """Run in QGIS Python; only an isolated project, canvas and memory layers are used."""
 import importlib.util
+import json
 from pathlib import Path
 import sys
 
@@ -795,14 +796,21 @@ assert not plugin.applied_history and not plugin.undo_edit(polygon)
 assert polygon.getFeature(first)['status'] == 'saved', 'Saved edits must not be restored by in-session Undo'
 
 # Presets keep the designated target even when another layer is active and the dock is hidden.
+# A different active layer with selected features must stop the preset instead of editing either layer.
 polygon.selectByIds([first])
 layer.selectByIds([ids[0]])
 fake.layer = layer
-other_before = layer.getFeature(ids[0])['status']
+layer_before = layer.getFeature(ids[0])['status']
+polygon_before = polygon.getFeature(first)['status']
 plugin.immediate = True
 plugin.apply('1')
+assert fake.messages.rows[-1][0] == 'warning'
+assert polygon.getFeature(first)['status'] == polygon_before, 'Selected active layer must block another target'
+assert layer.getFeature(ids[0])['status'] == layer_before and not layer.isEditable()
+layer.removeSelection()
+plugin.apply('1')
 assert polygon.getFeature(first)['status'] == plugin.presets['1']['value']
-assert layer.getFeature(ids[0])['status'] == other_before and not layer.isEditable()
+assert layer.getFeature(ids[0])['status'] == layer_before and not layer.isEditable()
 assert fake.activeLayer() is layer, 'Applying a preset must not activate or edit the unrelated active layer'
 assert plugin.undo_edit(polygon)
 assert polygon.getFeature(first)['status'] == 'saved'
@@ -813,6 +821,138 @@ assert plugin.pending_layer is polygon
 assert all(fid == first for fid, name in plugin.pending_changes)
 plugin.discard_pending()
 plugin.immediate = True
+
+# A selected non-active layer must also remain untouched when a preset targets another layer.
+polygon.selectByIds([first])
+layer.selectByIds([ids[0]])
+fake.layer = polygon
+polygon_before = polygon.getFeature(first)['status']
+layer_before = layer.getFeature(ids[0])['status']
+plugin.presets['9'] = {'field': 'status', 'value': 'non-active untouched', 'null': False}
+plugin.apply('9')
+assert polygon.getFeature(first)['status'] == 'non-active untouched'
+assert layer.getFeature(ids[0])['status'] == layer_before and not layer.isEditable()
+assert plugin.undo_edit(polygon)
+assert polygon.getFeature(first)['status'] == polygon_before
+layer.removeSelection()
+
+# Per-preset target layers resolve from the project and use only that layer's selected features.
+saved_presets = dict(plugin.presets)
+saved_setting = MemorySettings.data.get(core.SETTING)
+try:
+    plugin.presets['2'] = {'layer': layer.id(), 'field': 'status', 'value': 'layer specific', 'null': False}
+    layer.selectByIds([ids[0], ids[1]])
+    polygon.selectByIds([first])
+    fake.layer = layer
+    polygon_before = polygon.getFeature(first)['status']
+    layer_before = [layer.getFeature(fid)['status'] for fid in ids]
+    plugin.apply('2')
+    assert [layer.getFeature(fid)['status'] for fid in ids[:2]] == ['layer specific', 'layer specific']
+    assert layer.getFeature(ids[2])['status'] == layer_before[2]
+    assert polygon.getFeature(first)['status'] == polygon_before
+    assert plugin.undo_edit(layer)
+    assert [layer.getFeature(fid)['status'] for fid in ids] == layer_before
+    assert layer.rollBack()
+    feature_nav.layer_combo.setLayer(polygon)
+    assert feature_nav.layer is polygon
+
+    plugin.presets['3'] = {'layer': other.id(), 'field': 'status', 'value': 'no target selection', 'null': False}
+    other.removeSelection()
+    polygon.selectByIds([first])
+    fake.layer = other
+    polygon_before = polygon.getFeature(first)['status']
+    plugin.apply('3')
+    assert fake.messages.rows[-1][0] == 'warning'
+    assert polygon.getFeature(first)['status'] == polygon_before
+
+    plugin.presets['4'] = {'layer': 'missing-layer-id', 'field': 'status', 'value': 'invalid', 'null': False}
+    plugin.apply('4')
+    assert fake.messages.rows[-1][0] == 'warning'
+    assert polygon.getFeature(first)['status'] == polygon_before
+
+    # Presets saved before 2.0.1 have no layer key and must keep using the designated layer.
+    MemorySettings.data[core.SETTING] = json.dumps({'5': {'field': 'status', 'value': 'legacy value', 'null': False}})
+    legacy = core.QuickFieldKeys(fake)
+    legacy.immediate = True
+    assert 'layer' not in legacy.load_presets()['5']
+    polygon.selectByIds([first])
+    fake.layer = polygon
+    plugin.presets['5'] = legacy.load_presets()['5']
+    polygon_before = polygon.getFeature(first)['status']
+    plugin.apply('5')
+    assert polygon.getFeature(first)['status'] == 'legacy value'
+    assert layer.getFeature(ids[0])['status'] == layer_before[0]
+    assert plugin.undo_edit(polygon)
+    assert polygon.getFeature(first)['status'] == polygon_before
+
+    # Dialog: layer combo default/items, field refresh on layer change, per-layer validation and save.
+    original_preset_dialog = core.QDialog
+
+    class PresetSettingsDialog(original_preset_dialog):
+        def exec(self):
+            from qgis.PyQt.QtWidgets import QComboBox, QDialogButtonBox, QLineEdit
+            layer_combo = self.findChild(QComboBox, 'preset_1_layer')
+            field_combo = self.findChild(QComboBox, 'preset_1_field')
+            text_edit = self.findChild(QLineEdit, 'preset_1_value')
+            ok = self.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+            assert layer_combo.itemData(0) == '' and layer_combo.itemText(0) == '(지정 레이어)'
+            assert layer_combo.currentData() == ''
+            assert layer_combo.findData(layer.id()) >= 0 and layer_combo.findData(polygon.id()) >= 0
+            assert layer_combo.itemText(layer_combo.findData(layer.id())) == layer.name()
+            assert field_combo.currentData() == 'status'
+            field_combo.setCurrentIndex(field_combo.findData('rank'))
+            layer_combo.setCurrentIndex(layer_combo.findData(layer.id()))
+            assert field_combo.currentData() == 'rank', 'Layer change must keep a field present on the new layer'
+            layer_combo.setCurrentIndex(layer_combo.findData(other.id()))
+            assert field_combo.currentData() == '' and field_combo.count() == 2, 'Layer change must list only writable fields'
+            layer_combo.setCurrentIndex(layer_combo.findData(layer.id()))
+            field_combo.setCurrentIndex(field_combo.findData('rank'))
+            text_edit.setText('not an integer')
+            warnings_before = len(fake.messages.rows)
+            ok.click()
+            assert len(fake.messages.rows) == warnings_before + 1 and fake.messages.rows[-1][0] == 'warning'
+            assert self.result() != int(original_preset_dialog.DialogCode.Accepted)
+            assert plugin.presets['1'].get('layer', '') == ''
+            field_combo.setCurrentIndex(field_combo.findData('status'))
+            text_edit.setText('dialog applied')
+            ok.click()
+            assert self.result() == int(original_preset_dialog.DialogCode.Accepted)
+            return self.result()
+
+    core.QDialog = PresetSettingsDialog
+    try:
+        plugin.configure()
+    finally:
+        core.QDialog = original_preset_dialog
+    stored = json.loads(MemorySettings.data[core.SETTING])
+    assert stored['1'] == {'layer': layer.id(), 'field': 'status', 'value': 'dialog applied', 'null': False}
+    assert plugin.presets['1'] == stored['1']
+    layer.selectByIds([ids[0]])
+    polygon.selectByIds([first])
+    fake.layer = layer
+    polygon_before = polygon.getFeature(first)['status']
+    plugin.apply('1')
+    assert layer.getFeature(ids[0])['status'] == 'dialog applied'
+    assert polygon.getFeature(first)['status'] == polygon_before
+    assert plugin.undo_edit(layer)
+    assert layer.getFeature(ids[0])['status'] == layer_before[0]
+    assert layer.rollBack()
+    feature_nav.layer_combo.setLayer(polygon)
+    assert feature_nav.layer is polygon
+finally:
+    plugin.presets = saved_presets
+    if saved_setting is None:
+        MemorySettings.data.pop(core.SETTING, None)
+    else:
+        MemorySettings.data[core.SETTING] = saved_setting
+    if feature_nav.layer is not polygon:
+        feature_nav.layer_combo.setLayer(polygon)
+    if layer.isEditable():
+        layer.rollBack()
+    fake.layer = polygon
+    layer.removeSelection()
+    other.removeSelection()
+    polygon.selectByIds([first])
 
 # The settings dialog assigns live bindings, persists them and leaves other QGIS keys alone.
 shortcut_config = core.shortcut_config
