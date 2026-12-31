@@ -45,6 +45,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import helpers, rust_core
+from .rust_core import usable_vector, writable_vector
 
 
 def session_state(layer_id, layer_name, source_hash, filter_text, sort_field, ascending,
@@ -62,6 +63,17 @@ def session_state(layer_id, layer_name, source_hash, filter_text, sort_field, as
 
 
 class QuickFieldNavigator(QDockWidget):
+    LAYER_SIGNALS = (
+        ('selectionChanged', 'selection_changed'),
+        ('updatedFields', 'refresh_fields'),
+        ('featureAdded', 'update_position'),
+        ('featureDeleted', 'update_position'),
+        ('layerModified', 'refresh_save_state'),
+        ('editingStopped', 'refresh_save_state'),
+        ('afterCommitChanges', 'refresh_save_state'),
+        ('afterRollBack', 'refresh_save_state'),
+    )
+
     def __init__(self, plugin, project=None):
         super().__init__('Quick Field Keys - Navigator', plugin.iface.mainWindow())
         self.setObjectName('QuickFieldKeysNavigatorDock')
@@ -333,12 +345,8 @@ class QuickFieldNavigator(QDockWidget):
         self.applied_filter = ''
         self.refresh_fields()
         if self.layer is not None:
-            self.layer.selectionChanged.connect(self.selection_changed)
-            self.layer.updatedFields.connect(self.refresh_fields)
-            self.layer.featureAdded.connect(self.update_position)
-            self.layer.featureDeleted.connect(self.update_position)
-            for signal in ('layerModified', 'editingStopped', 'afterCommitChanges', 'afterRollBack'):
-                getattr(self.layer, signal).connect(self.refresh_save_state)
+            for signal_name, slot_name in self.LAYER_SIGNALS:
+                getattr(self.layer, signal_name).connect(getattr(self, slot_name))
         if self.selected_only.isChecked() and self.layer is not None:
             self.selection_snapshot = set(self.layer.selectedFeatureIds())
         self.reload_features()
@@ -372,11 +380,8 @@ class QuickFieldNavigator(QDockWidget):
 
     def reload_features(self, *args):
         self.update_shortcuts()
-        self.scope_status.setText(
-            f'Scope: {len(self.selection_snapshot or set())} captured feature IDs'
-            if self.selected_only.isChecked() else 'Scope: all filtered features')
-        self.scope_status.setVisible(self.selected_only.isChecked())
-        if self.layer is None or not self.layer.isValid():
+        self._update_scope_status()
+        if not usable_vector(self.layer):
             self.ids = []
             self.index = -1
             self.update_position()
@@ -399,8 +404,14 @@ class QuickFieldNavigator(QDockWidget):
         self.update_position()
         self.save_session()
 
+    def _update_scope_status(self):
+        self.scope_status.setText(
+            f'Scope: {len(self.selection_snapshot or set())} captured feature IDs'
+            if self.selected_only.isChecked() else 'Scope: all filtered features')
+        self.scope_status.setVisible(self.selected_only.isChecked())
+
     def reorder_features(self, *args):
-        if self.layer is None or not self.layer.isValid():
+        if not usable_vector(self.layer):
             self.ids = []
             self.index = -1
             self.update_position()
@@ -408,8 +419,7 @@ class QuickFieldNavigator(QDockWidget):
         previous = self.ids[self.index] if 0 <= self.index < len(self.ids) else None
         request = self._order_request(QgsFeatureRequest().setFilterFids(self.filtered_ids))
         self._apply_order(request, previous, empty=not self.filtered_ids)
-        self.scope_status.setText(f'Scope: {len(self.selection_snapshot or set())} captured feature IDs')
-        self.scope_status.setVisible(self.selected_only.isChecked())
+        self._update_scope_status()
         self.update_position()
         self.save_session()
 
@@ -468,7 +478,7 @@ class QuickFieldNavigator(QDockWidget):
 
     def flash_selected(self, *args, layer=None):
         target = layer if layer is not None else self.layer
-        if target is None or not target.isValid():
+        if not usable_vector(target):
             return
         ids = target.selectedFeatureIds()
         if not ids:
@@ -493,7 +503,7 @@ class QuickFieldNavigator(QDockWidget):
             return
         layer_id, selected, extent, crs = self.view_history[-1]
         layer = self.project.mapLayer(layer_id)
-        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+        if not usable_vector(layer):
             self.view_history.pop()
             self.back_button.setEnabled(bool(self.view_history))
             self.plugin.warn('The previous view layer was removed.')
@@ -555,7 +565,7 @@ class QuickFieldNavigator(QDockWidget):
             self.plugin.warn(f'Feature selected, but zoom failed: {error}')
 
     def update_position(self, *args):
-        self.flash_button.setEnabled(self.layer is not None and self.layer.isValid() and self.layer.selectedFeatureCount() > 0)
+        self.flash_button.setEnabled(usable_vector(self.layer) and self.layer.selectedFeatureCount() > 0)
         self.sync_inline_fields()
         if not self.ids:
             self.position.setText('No matching features')
@@ -576,7 +586,7 @@ class QuickFieldNavigator(QDockWidget):
         self.position.setText(text)
 
     def choose_current_fields(self, *args):
-        if self.layer is None or not self.layer.isValid():
+        if not usable_vector(self.layer):
             self.plugin.warn('Choose a valid layer first.')
             return
         self.sync_inline_fields()
@@ -591,7 +601,7 @@ class QuickFieldNavigator(QDockWidget):
 
     def save_current_fields(self, *args):
         layer = self.layer
-        if layer is None or not layer.isValid() or layer.readOnly():
+        if not writable_vector(layer):
             self.plugin.warn('Choose a writable target layer. / 저장 가능한 대상 레이어를 지정하세요.')
             return False
         if self.plugin.pending_changes and self.plugin.pending_layer is not layer:
@@ -623,7 +633,7 @@ class QuickFieldNavigator(QDockWidget):
         layer = self.layer
         editor = self.inline_editor
         try:
-            valid = layer is not None and layer.isValid() and not layer.readOnly()
+            valid = writable_vector(layer)
             pending = bool(self.plugin.pending_changes) and self.plugin.pending_layer is layer
             draft = editor is not None and editor.layer is layer and editor.has_form_edits()
             enabled = valid and (draft or pending or (layer.isEditable() and layer.isModified()))
@@ -633,7 +643,7 @@ class QuickFieldNavigator(QDockWidget):
 
     def sync_inline_fields(self):
         editor = self.inline_editor
-        if self.layer is None or not self.layer.isValid():
+        if not usable_vector(self.layer):
             self.save_button.setEnabled(False)
             if editor is not None:
                 editor.hide()
@@ -720,7 +730,7 @@ class QuickFieldNavigator(QDockWidget):
         self.update_position()
 
     def reveal_undone(self, layer, targets):
-        if self.layer is not None and self.layer.isValid():
+        if usable_vector(self.layer):
             self.remember_view()
         if self.layer is not layer:
             self.layer_combo.setLayer(layer)
@@ -761,14 +771,9 @@ class QuickFieldNavigator(QDockWidget):
             pass
 
     def disconnect_layer(self):
-        for name, callback in (
-            ('selectionChanged', self.selection_changed), ('updatedFields', self.refresh_fields),
-            ('featureAdded', self.update_position), ('featureDeleted', self.update_position),
-            ('layerModified', self.refresh_save_state), ('editingStopped', self.refresh_save_state),
-            ('afterCommitChanges', self.refresh_save_state), ('afterRollBack', self.refresh_save_state),
-        ):
+        for signal_name, slot_name in self.LAYER_SIGNALS:
             try:
-                getattr(self.layer, name).disconnect(callback)
+                getattr(self.layer, signal_name).disconnect(getattr(self, slot_name))
             except (TypeError, RuntimeError):  # noqa: PERF203  # Qt raises when a signal is not connected
                 pass
 
@@ -826,11 +831,11 @@ class QuickFieldNavigator(QDockWidget):
             return False
         state = self._validated_state(state)
         layer = self.project.mapLayer(state['layer_id'])
-        if not (isinstance(layer, QgsVectorLayer)
+        if not (usable_vector(layer)
                 and helpers.same_text(self.source_hash(layer), state['source_hash'])):
             matches = [
                 candidate for candidate in self.project.mapLayers().values()
-                if isinstance(candidate, QgsVectorLayer)
+                if usable_vector(candidate)
                 and helpers.same_text(candidate.name(), state['layer_name'])
                 and helpers.same_text(self.source_hash(candidate), state['source_hash'])
             ]
@@ -872,7 +877,7 @@ class QuickFieldNavigator(QDockWidget):
     def restore_on_open(self):
         if self.session_key() != self._session_key:
             self.restore_session()
-        if self.layer is None or not self.layer.isValid():
+        if not usable_vector(self.layer):
             return
         selected = getattr(self, '_restored_selection', None)
         self._restored_selection = None
