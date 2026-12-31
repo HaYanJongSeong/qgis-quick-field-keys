@@ -17,7 +17,7 @@ QGIS용 Python 플러그인. 레이어를 순회하며 속성을 프리셋·키�
 | 공식 페이지 | https://plugins.qgis.org/plugins/quick_field_keys/version/2.0.0/ — **Approved yes** (2.0.1은 업로드·승인 전) |
 | 공식 배포 ZIP | 2.0.0: 68,105바이트, SHA-256 `d2258322b8de1c13d71d2b3f8cbabd7c5eb6237786ec0b8b6aaee0d112dd3d1d` |
 | 목록 페이지 최신 버전 | 2.0.0 |
-| 로컬 2.0.1 ZIP | `dist/quick_field_keys_2.0.1.zip` — 71,177바이트, SHA-256 `8f067bcbc9e6fc88badd12f2b66185f885a90331069b6a4fb90d9e895b9c4af8` (`.gitignore` 대상, 공개 배포본 아님) |
+| 로컬 2.0.1 ZIP | `dist/quick_field_keys_2.0.1.zip` — 66,611바이트, SHA-256 `00dc4c050b50263beb131e634bec8621f8eaffbfbe8f2945a00ab431fe8930db` (`.gitignore` 대상, 공개 배포본 아님) |
 | `metadata.txt` | `version=2.0.1`, `qgisMinimumVersion=3.44`, `qgisMaximumVersion=4.99`, `experimental=False` |
 | 배포 시점 커밋 | 공개 2.0.0은 `e2a427743eda4d07ab53760b986fc9103f0af4b6`. 2.0.1 로컬 커밋은 `git log -1`로 확인한다. |
 | GitHub 저장소 | https://github.com/HaYanJongSeong/qgis-quick-field-keys |
@@ -55,7 +55,7 @@ QGIS용 Python 플러그인. 레이어를 순회하며 속성을 프리셋·키�
 - 2.0.0 기준: Windows QGIS 4.2.3 / Qt 6.11의 격리 프로세스에서 회귀·정책·위젯·반복
   로드/언로드와 임시 GeoPackage 저장·재열기 시험 통과.
 - `metadata.txt` 필수 항목, 공개 URL, GPL-3.0 전문, ZIP 내 파일 목록·바이트 일치·무결성 검사
-  (`build_release.py` 내부 검사). 로컬 2.0.1 ZIP은 30개 엔트리와 `version=2.0.1` 확인.
+  (`build_release.py` 내부 검사). 로컬 2.0.1 ZIP은 21개 엔트리와 `version=2.0.1` 확인.
 - 공식 배포 ZIP 2.0.0을 내려받아 SHA-256과 `metadata.txt`의 `version=2.0.0`, `experimental=False`
   확인.
 
