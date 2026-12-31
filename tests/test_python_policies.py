@@ -1,9 +1,9 @@
 """Python policy edge cases, run through run_python_qgis.py."""
 import hashlib
-from importlib import import_module
 import json
-from pathlib import Path
 import sys
+from importlib import import_module
+from pathlib import Path
 from types import SimpleNamespace
 
 from qgis.core import NULL, QgsFeature, QgsVariantUtils, QgsVectorLayer

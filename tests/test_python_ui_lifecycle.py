@@ -1,85 +1,20 @@
 """Isolated real-widget and lifecycle regressions, run through run_python_qgis.py."""
+import sys
 from collections import Counter
 from importlib import import_module
 from pathlib import Path
-import sys
 
 from qgis.core import QgsFeature, QgsProject, QgsVectorLayer
-from qgis.gui import QgsMapCanvas
-from qgis.PyQt.QtCore import QEvent, Qt
-from qgis.PyQt.QtWidgets import QApplication, QCheckBox, QHBoxLayout, QMainWindow
+from qgis.PyQt.QtCore import QEvent
+from qgis.PyQt.QtWidgets import QApplication, QCheckBox, QHBoxLayout
+from support import Iface, MemorySettings
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 core = import_module('quick_field_keys.plugin')
 navigation = import_module('quick_field_keys.navigation')
 editing = import_module('quick_field_keys.field_editor')
 
-
-class MemorySettings:
-    data = {'quick_field_keys/immediate': False}
-
-    def value(self, key, default=None, type=None):
-        value = self.data.get(key, default)
-        return type(value) if type is not None else value
-
-    def setValue(self, key, value):
-        self.data[key] = value
-
-
-class Iface:
-    def __init__(self, layer):
-        self.layer = layer
-        self.window = QMainWindow()
-        self.canvas = QgsMapCanvas(self.window)
-        self.actions = set()
-        self.toolbar = set()
-        self.messages = []
-
-    def mainWindow(self):
-        return self.window
-
-    def activeLayer(self):
-        return self.layer
-
-    def setActiveLayer(self, layer):
-        self.layer = layer
-        return True
-
-    def mapCanvas(self):
-        return self.canvas
-
-    def messageBar(self):
-        return self
-
-    def pushWarning(self, *args):
-        self.messages.append(args)
-
-    def pushSuccess(self, *args):
-        self.messages.append(args)
-
-    def registerMainWindowAction(self, action, shortcut):
-        self.window.addAction(action)
-
-    def unregisterMainWindowAction(self, action):
-        self.window.removeAction(action)
-
-    def addPluginToMenu(self, menu, action):
-        self.actions.add(action)
-
-    def removePluginMenu(self, menu, action):
-        self.actions.discard(action)
-
-    def addToolBarIcon(self, action):
-        self.toolbar.add(action)
-
-    def removeToolBarIcon(self, action):
-        self.toolbar.discard(action)
-
-    def addDockWidget(self, area, dock):
-        self.window.addDockWidget(area, dock)
-
-    def removeDockWidget(self, dock):
-        self.window.removeDockWidget(dock)
+MemorySettings.reset({'quick_field_keys/immediate': False})
 
 
 for module in (core, navigation, editing):

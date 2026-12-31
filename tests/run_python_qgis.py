@@ -1,10 +1,11 @@
 """Run Python-only regressions with python-qgis.bat tests/run_python_qgis.py."""
-import os
 import ctypes
-from pathlib import Path
+import os
 import sys
 import tempfile
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 native_attempts: list[str] = []
 
@@ -35,7 +36,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 with tempfile.TemporaryDirectory(prefix='qfk_python_profile_', ignore_cleanup_errors=True) as profile:
     os.environ['QGIS_CUSTOM_CONFIG_PATH'] = profile
     from qgis.core import Qgis, QgsApplication
-    from qgis.PyQt.QtCore import QT_VERSION_STR, PYQT_VERSION_STR
+    from qgis.PyQt.QtCore import PYQT_VERSION_STR, QT_VERSION_STR
     app = QgsApplication([], True, profile)
     app.initQgis()
     from qgis.gui import QgsGui

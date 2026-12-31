@@ -1,26 +1,14 @@
 """Large-edit QGIS regression cases; no user profile or files are changed."""
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
 from qgis.core import Qgis, QgsFeature, QgsGeometry, QgsProject, QgsVectorFileWriter, QgsVectorLayer
+from support import Iface
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from quick_field_keys.plugin import QuickFieldKeys
 from quick_field_keys.bulk_reads import BatchFeatureReader
-
-
-class Messages:
-    def pushSuccess(self, *args):
-        pass
-
-    def pushWarning(self, *args):
-        pass
-
-
-class Iface:
-    def messageBar(self):
-        return Messages()
+from quick_field_keys.plugin import QuickFieldKeys
 
 
 def fixture():
@@ -72,7 +60,7 @@ def test_large_apply_uses_three_fresh_snapshots():
 
 def test_bulk_reader_keeps_geometry_out_of_cache_only():
     # Given
-    layer, unused_plugin, ids = fixture()
+    layer, _plugin, ids = fixture()
     # When
     reader = BatchFeatureReader(layer, {(fid, 'value'): 9 for fid in ids})
     # Then
@@ -120,7 +108,7 @@ def test_large_apply_rejects_missing_target_before_editing():
 
 def test_bulk_geopackage_requires_explicit_save():
     # Given
-    memory, unused_plugin, unused_ids = fixture()
+    memory, _plugin, _ids = fixture()
     with tempfile.TemporaryDirectory(prefix='qfk_bulk_gpkg_', ignore_cleanup_errors=True) as directory:
         filename = str(Path(directory) / 'bulk.gpkg')
         options = QgsVectorFileWriter.SaveVectorOptions()

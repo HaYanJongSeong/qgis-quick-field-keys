@@ -1,17 +1,24 @@
 """Run in QGIS Python; only isolated settings, a project and memory layers are used."""
 import importlib.util
-from importlib import import_module
-from pathlib import Path
 import sys
 import unittest
+from importlib import import_module
+from pathlib import Path
 
 from qgis.core import (
-    QgsEditorWidgetSetup, QgsFeature, QgsFeatureRequest, QgsField, QgsGeometry,
-    QgsPointXY, QgsProject, QgsVectorLayer,
+    QgsEditorWidgetSetup,
+    QgsFeature,
+    QgsFeatureRequest,
+    QgsField,
+    QgsGeometry,
+    QgsPointXY,
+    QgsProject,
+    QgsVectorLayer,
 )
-from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtCore import QMetaType
-from qgis.PyQt.QtWidgets import QApplication, QMainWindow
+from qgis.PyQt.QtWidgets import QApplication
+from support import Iface as IsolatedIface
+from support import MemorySettings
 
 root = Path(__file__).resolve().parents[1]
 package_name = '_quick_field_keys_optimization_test'
@@ -28,52 +35,7 @@ core = import_module(package_name + '.plugin')
 navigation = import_module(package_name + '.navigation')
 editing = import_module(package_name + '.field_editor')
 
-
-class MemorySettings:
-    data = {}
-
-    def value(self, key, default=None, type=None):
-        result = self.data.get(key, default)
-        return type(result) if type is not None else result
-
-    def setValue(self, key, value):
-        self.data[key] = value
-
-
-class Messages:
-    def __init__(self):
-        self.rows = []
-
-    def pushWarning(self, *args):
-        self.rows.append(('warning', args))
-
-    def pushSuccess(self, *args):
-        self.rows.append(('success', args))
-
-
-class IsolatedIface:
-    def __init__(self, layer):
-        self.layer = layer
-        self.window = QMainWindow()
-        self.canvas = QgsMapCanvas(self.window)
-        self.canvas.setDestinationCrs(layer.crs())
-        self.messages = Messages()
-
-    def mainWindow(self):
-        return self.window
-
-    def activeLayer(self):
-        return self.layer
-
-    def setActiveLayer(self, layer):
-        self.layer = layer
-        return True
-
-    def mapCanvas(self):
-        return self.canvas
-
-    def messageBar(self):
-        return self.messages
+MemorySettings.reset()
 
 
 class OptimizationTests(unittest.TestCase):
@@ -94,7 +56,7 @@ class OptimizationTests(unittest.TestCase):
         self.x_by_id = dict(zip(self.ids, xs))
         self.project = QgsProject()
         self.project.addMapLayer(self.layer)
-        self.iface = IsolatedIface(self.layer)
+        self.iface = IsolatedIface(self.layer, crs=self.layer.crs())
         self.plugin = core.QuickFieldKeys(self.iface)
         self.nav = None
         self.editor = None

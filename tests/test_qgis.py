@@ -1,11 +1,13 @@
 """Run in QGIS Python. Only a temporary memory layer is modified."""
 import importlib.util
-from importlib import import_module
 import sys
+from importlib import import_module
 from pathlib import Path
-from qgis.core import QgsDefaultValue, QgsFeature, QgsField, QgsVectorLayer, QgsVariantUtils
+
+from qgis.core import QgsDefaultValue, QgsFeature, QgsField, QgsVariantUtils, QgsVectorLayer
 from qgis.PyQt.QtCore import QMetaType
-from qgis.PyQt.QtWidgets import QMainWindow
+from support import Iface as TestIface
+from support import MemorySettings
 
 path = Path(__file__).resolve().parents[1] / 'quick_field_keys'
 package_name = '_quick_field_keys_core_test'
@@ -17,68 +19,8 @@ package = importlib.util.module_from_spec(spec)
 sys.modules[package_name] = package
 spec.loader.exec_module(package)
 module = import_module(package_name + '.plugin')
-
-
-class MemorySettings:
-    data = {}
-
-    def value(self, key, default=None, type=None):
-        value = self.data.get(key, default)
-        return type(value) if type is not None else value
-
-    def setValue(self, key, value):
-        self.data[key] = value
-
-
+MemorySettings.reset()
 module.QgsSettings = MemorySettings
-
-
-class TestBar:
-    def __init__(self):
-        self.messages = []
-
-    def pushWarning(self, *args):
-        self.messages.append(('warning', args))
-
-    def pushSuccess(self, *args):
-        self.messages.append(('success', args))
-
-
-class TestIface:
-    def __init__(self, layer):
-        self.layer = layer
-        self.bar = TestBar()
-        self.window = QMainWindow()
-        self.shortcuts = {}
-        self.toolbar_actions = []
-
-    def mainWindow(self):
-        return self.window
-
-    def registerMainWindowAction(self, action, shortcut):
-        self.shortcuts[shortcut] = action
-
-    def unregisterMainWindowAction(self, action):
-        self.shortcuts = {k: v for k, v in self.shortcuts.items() if v != action}
-
-    def addPluginToMenu(self, *args):
-        pass
-
-    def removePluginMenu(self, *args):
-        pass
-
-    def addToolBarIcon(self, *args):
-        self.toolbar_actions.append(args[0])
-
-    def removeToolBarIcon(self, *args):
-        if args[0] in self.toolbar_actions:
-            self.toolbar_actions.remove(args[0])
-
-    def activeLayer(self):
-        return self.layer
-
-    def messageBar(self):
-        return self.bar
 
 
 layer = QgsVectorLayer('Point?crs=EPSG:4326', 'Plugin memory test', 'memory')
@@ -186,6 +128,7 @@ try:
 finally:
     module.QDialog = original_dialog
 from qgis.PyQt.QtGui import QKeySequence
+
 bindings = dict(plugin.shortcut_map)
 bindings['preset_1'] = 'F13'
 bindings['preset_2'] = ''

@@ -1,17 +1,22 @@
 """Run in QGIS Python; only an isolated project, canvas and memory layers are used."""
 import importlib.util
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from qgis.core import (
-    QgsCoordinateReferenceSystem, QgsFeature, QgsGeometry, QgsPointXY,
-    QgsProject, QgsVectorLayer,
+    QgsFeature,
+    QgsGeometry,
+    QgsPointXY,
+    QgsProject,
+    QgsVectorLayer,
 )
-from qgis.gui import QgsExpressionBuilderDialog, QgsExpressionLineEdit, QgsMapCanvas
-from qgis.PyQt.QtCore import QTimer
+from qgis.gui import QgsExpressionBuilderDialog, QgsExpressionLineEdit
 from qgis.PyQt import sip
-from qgis.PyQt.QtWidgets import QApplication, QGroupBox, QMainWindow, QPushButton, QToolButton
+from qgis.PyQt.QtCore import QTimer
+from qgis.PyQt.QtWidgets import QApplication, QGroupBox, QPushButton, QToolButton
+from support import Iface as IsolatedIface
+from support import MemorySettings
 
 root = Path(__file__).resolve().parents[1]
 package_name = '_quick_field_keys_isolated_test'
@@ -25,61 +30,22 @@ package = importlib.util.module_from_spec(spec)
 sys.modules[package_name] = package
 spec.loader.exec_module(package)
 from importlib import import_module
+
 core = import_module(package_name + '.plugin')
 navigation = import_module(package_name + '.navigation')
 editing = import_module(package_name + '.field_editor')
 
+screenshot_path = globals().get('screenshot_path')
+chooser_screenshot_path = globals().get('chooser_screenshot_path')
+undo_before_screenshot = globals().get('undo_before_screenshot')
+undo_after_screenshot = globals().get('undo_after_screenshot')
+shortcut_screenshot_path = globals().get('shortcut_screenshot_path')
+final_panel_screenshot = globals().get('final_panel_screenshot')
 
-class MemorySettings:
-    data = {}
-
-    def value(self, key, default=None, type=None):
-        result = self.data.get(key, default)
-        return type(result) if type is not None else result
-
-    def setValue(self, key, value):
-        self.data[key] = value
-
-
+MemorySettings.reset()
 core.QgsSettings = MemorySettings
 navigation.QgsSettings = MemorySettings
 editing.QgsSettings = MemorySettings
-
-
-class Messages:
-    def __init__(self):
-        self.rows = []
-
-    def pushWarning(self, *args):
-        self.rows.append(('warning', args))
-
-    def pushSuccess(self, *args):
-        self.rows.append(('success', args))
-
-
-class IsolatedIface:
-    def __init__(self, layer):
-        self.layer = layer
-        self.window = QMainWindow()
-        self.canvas = QgsMapCanvas(self.window)
-        self.canvas.setDestinationCrs(QgsCoordinateReferenceSystem('EPSG:3857'))
-        self.messages = Messages()
-
-    def mainWindow(self):
-        return self.window
-
-    def activeLayer(self):
-        return self.layer
-
-    def setActiveLayer(self, layer):
-        self.layer = layer
-        return True
-
-    def mapCanvas(self):
-        return self.canvas
-
-    def messageBar(self):
-        return self.messages
 
 
 layer = QgsVectorLayer('Point?crs=EPSG:4326&field=status:string&field=rank:integer', 'Isolated navigation', 'memory')
@@ -95,7 +61,7 @@ project = QgsProject()
 project.addMapLayer(layer)
 other = QgsVectorLayer('Point?crs=EPSG:4326&field=status:string', 'Other memory layer', 'memory')
 project.addMapLayer(other)
-fake = IsolatedIface(layer)
+fake = IsolatedIface(layer, crs='EPSG:3857')
 plugin = core.QuickFieldKeys(fake)
 plugin.immediate = True
 plugin.presets = {'1': {'field': 'status', 'value': 'done', 'null': False}}
@@ -111,6 +77,7 @@ assert not nav.inline_editor.save_button.icon().isNull()
 assert isinstance(nav.filter_expression, QgsExpressionLineEdit)
 from qgis.core import QgsLayerTreeModel, QgsMapThemeCollection
 from qgis.gui import QgsLayerTreeView
+
 theme_model = QgsLayerTreeModel(project.layerTreeRoot())
 theme_view = QgsLayerTreeView()
 theme_view.setModel(theme_model)
@@ -122,6 +89,7 @@ before_values = [f.attributes() for f in layer.getFeatures()]
 nav.map_themes.step(1)
 assert fake.messages.rows[-1][0] == 'warning'
 from qgis.PyQt.QtGui import QColor
+
 layer.renderer().symbol().setColor(QColor('blue'))
 assert layer.styleManager().addStyleFromLayer('style-A')
 layer.renderer().symbol().setColor(QColor('red'))
@@ -152,6 +120,7 @@ def assert_background_follows_theme():
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtTest import QTest
+
 fake.window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, nav)
 fake.window.show()
 nav.show()
@@ -452,6 +421,7 @@ nav.filter_refresh.click()
 assert set(nav.ids) == set(ids)
 assert all(not shortcut.isEnabled() for shortcut in nav.shortcuts)
 import qgis.utils
+
 nav.update_shortcuts()
 if 'featurenaved' in qgis.utils.plugins:
     assert all(not shortcut.isEnabled() for shortcut in nav.shortcuts)
@@ -469,7 +439,7 @@ def finish_expression_builder():
                 dialog.setExpressionText('"rank" >= 2')
                 builder_result['opened'] = True
                 dialog.accept()
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # test callback cleanup
                 builder_result['error'] = str(error)
                 dialog.reject()
             return
@@ -1071,6 +1041,7 @@ plugin.dock_widget = None
 project.clear()
 if globals().get('test_persistent_save', False):
     import tempfile
+
     from qgis.core import QgsVectorFileWriter
     with tempfile.TemporaryDirectory(prefix='qfk_save_', ignore_cleanup_errors=True) as directory:
         source = QgsVectorLayer('Point?crs=EPSG:4326&field=status:string&field=rank:integer', 'Save source', 'memory')
@@ -1092,7 +1063,7 @@ if globals().get('test_persistent_save', False):
         project.addMapLayer(saved)
         saved_ids = [feature.id() for feature in saved.getFeatures()]
         saved.selectByIds([saved_ids[0]])
-        disk_plugin = core.QuickFieldKeys(IsolatedIface(saved))
+        disk_plugin = core.QuickFieldKeys(IsolatedIface(saved, crs='EPSG:3857'))
         disk_nav = navigation.QuickFieldNavigator(disk_plugin, project)
         disk_plugin.dock_widget = disk_nav
         disk_nav.go_to(0)
