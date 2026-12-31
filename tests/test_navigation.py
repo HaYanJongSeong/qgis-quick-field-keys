@@ -630,6 +630,58 @@ plugin.dock_widget = None
 nav.deleteLater()
 assert layer.rollBack()
 
+# Saved dock area, floating state and geometry are restored and re-saved on dockLocationChanged.
+Qt_dock = Qt.DockWidgetArea
+dock_left = Qt_dock.LeftDockWidgetArea
+dock_right = Qt_dock.RightDockWidgetArea
+dock_bottom = Qt_dock.BottomDockWidgetArea
+
+
+def dock_area_value(area):
+    return getattr(area, 'value', area)
+
+
+layout_state = json.loads(MemorySettings.data['quick_field_keys/navigator/layout'])
+assert layout_state['geometry']
+MemorySettings.data['quick_field_keys/navigator/layout'] = json.dumps({
+    'area': dock_area_value(dock_left),
+    'floating': True,
+    'geometry': layout_state['geometry'],
+})
+layout_nav = navigation.QuickFieldNavigator(plugin, project)
+assert layout_nav.preferred_dock_area() == dock_left
+fake.window.addDockWidget(layout_nav.preferred_dock_area(), layout_nav)
+QApplication.processEvents()
+assert fake.window.dockWidgetArea(layout_nav) == dock_left
+layout_nav.restore_layout()
+QApplication.processEvents()
+assert layout_nav.isFloating(), 'Saved floating state must be restored'
+layout_nav.save_layout()
+saved = json.loads(MemorySettings.data['quick_field_keys/navigator/layout'])
+assert saved['area'] == dock_area_value(dock_left)
+assert saved['floating'] is True and saved['geometry']
+layout_nav.setFloating(False)
+fake.window.addDockWidget(dock_bottom, layout_nav)
+QApplication.processEvents()
+saved = json.loads(MemorySettings.data['quick_field_keys/navigator/layout'])
+assert saved['area'] == dock_area_value(dock_bottom), 'dockLocationChanged must persist the dock area'
+assert saved['floating'] is False
+assert fake.window.dockWidgetArea(layout_nav) == dock_bottom
+restored_dock = navigation.QuickFieldNavigator(plugin, project)
+assert restored_dock.preferred_dock_area() == dock_bottom
+fake.window.addDockWidget(restored_dock.preferred_dock_area(), restored_dock)
+restored_dock.restore_layout()
+assert fake.window.dockWidgetArea(restored_dock) == dock_bottom
+assert not restored_dock.isFloating()
+MemorySettings.data['quick_field_keys/navigator/layout'] = json.dumps({'area': 999, 'floating': False})
+invalid_dock = navigation.QuickFieldNavigator(plugin, project)
+assert invalid_dock.preferred_dock_area() == dock_right, 'Unknown dock areas must fall back to the right side'
+for temporary_nav in (layout_nav, restored_dock, invalid_dock):
+    temporary_nav.shutdown()
+    temporary_nav.deleteLater()
+plugin.dock_widget = None
+QApplication.processEvents()
+
 # Feature-aware Undo must restore the whole plugin edit group without touching other tools.
 polygon = QgsVectorLayer('Polygon?crs=EPSG:4326&field=status:string&field=rank:integer', 'Feature Undo test', 'memory')
 polygon_features = []
@@ -978,6 +1030,30 @@ for bad in (dict(old_bindings, next=old_bindings['undo']), dict(old_bindings, un
 plugin.set_shortcuts(dict(old_bindings, refresh=''))
 assert feature_nav.filter_refresh.shortcut().isEmpty()
 plugin.set_shortcuts(old_bindings)
+
+
+class RestoreDefaultsDialog(original_shortcut_dialog):
+    def exec(self):
+        from qgis.PyQt.QtGui import QKeySequence
+        from qgis.PyQt.QtWidgets import QDialogButtonBox, QKeySequenceEdit
+        edits = {edit.objectName(): edit for edit in self.findChildren(QKeySequenceEdit)}
+        before_defaults = plugin.shortcut_key('preset_1')
+        edits['preset_1'].setKeySequence(QKeySequence('F13'))
+        buttons = self.findChild(QDialogButtonBox)
+        buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).click()
+        assert edits['preset_1'].keySequence().toString() == shortcut_config.ACTIONS['preset_1'][1]
+        assert edits['undo'].keySequence().toString() == shortcut_config.ACTIONS['undo'][1]
+        assert plugin.shortcut_key('preset_1') == before_defaults, 'Restore defaults must not apply before Save'
+        self.reject()
+        return self.result()
+
+
+shortcut_config.QDialog = RestoreDefaultsDialog
+try:
+    feature_nav.settings_button.click()
+finally:
+    shortcut_config.QDialog = original_shortcut_dialog
+assert plugin.shortcut_key('preset_1') == old_bindings['preset_1']
 if globals().get('final_panel_screenshot'):
     feature_nav.clear_filter()
     feature_nav.filter_refresh.click()

@@ -1,5 +1,6 @@
 """Run in QGIS Python; only isolated settings, a project and memory layers are used."""
 import importlib.util
+import json
 import sys
 import unittest
 from importlib import import_module
@@ -258,6 +259,62 @@ class OptimizationTests(unittest.TestCase):
         self.assertEqual(self.layer.editorWidgetSetup(status_index).type(), 'Hidden')
         self.assertEqual(writable_calls, [self.layer], 'One writable-field lookup per load_rows call')
         self.assertEqual(len(registry_calls), 1, 'One editor registry lookup per load_rows call')
+
+    def test_field_lock_confirmation_keeps_or_discards_unapplied_draft(self):
+        self.layer.selectByIds(self.ids[:2])
+        editor = editing.FieldEditor(self.plugin, self.layer, embedded=True)
+        self.editor = editor
+        wrapper, lock = editor.rows['status']
+        wrapper.setValues('draft status', [])
+        self.assertEqual(editor.changed_fields, {'status'})
+        settings_key = f'quick_field_keys/locked_fields/{self.layer.id()}'
+        original_box = editing.QMessageBox
+        calls = []
+        answers = []
+
+        class StubMessageBox:
+            StandardButton = original_box.StandardButton
+
+            @staticmethod
+            def question(*args):
+                calls.append(args)
+                return answers[-1]
+
+        editing.QMessageBox = StubMessageBox
+        try:
+            answers.append(original_box.StandardButton.No)
+            lock.click()
+            self.assertEqual(len(calls), 1)
+            self.assertIn('status', calls[0][2])
+            self.assertEqual(calls[0][4], original_box.StandardButton.No)
+            self.assertFalse(lock.isChecked())
+            self.assertFalse(lock.signalsBlocked())
+            self.assertNotIn('status', core.locked_names(self.layer))
+            self.assertNotIn(settings_key, MemorySettings.data)
+            self.assertEqual(wrapper.value(), 'draft status')
+            self.assertEqual(editor.changed_fields, {'status'})
+            self.assertTrue(wrapper.widget().isEnabled())
+            self.assertTrue(editor.has_form_edits())
+
+            answers.append(original_box.StandardButton.Yes)
+            lock.click()
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(lock.isChecked())
+            self.assertIn('status', core.locked_names(self.layer))
+            self.assertEqual(wrapper.value(), 'original')
+            self.assertEqual(editor.changed_fields, set())
+            self.assertFalse(editor.has_form_edits())
+            self.assertFalse(wrapper.widget().isEnabled())
+            self.assertEqual(json.loads(MemorySettings.data[settings_key]), ['status'])
+
+            lock.click()
+            self.assertEqual(len(calls), 2, 'Unlocking must not ask for confirmation')
+            self.assertFalse(lock.isChecked())
+            self.assertNotIn('status', core.locked_names(self.layer))
+            self.assertTrue(wrapper.widget().isEnabled())
+            self.assertEqual(json.loads(MemorySettings.data[settings_key]), [])
+        finally:
+            editing.QMessageBox = original_box
 
     def test_immediate_preset_refreshes_both_forms_without_losing_note_drafts(self):
         fid = self.ids[0]

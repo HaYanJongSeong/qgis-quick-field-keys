@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from qgis.core import NULL, QgsFeature, QgsVariantUtils, QgsVectorLayer
 from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtWidgets import QToolButton
+from support import MemorySettings
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 core = import_module('quick_field_keys.rust_core')
@@ -115,3 +116,21 @@ try:
 except ValueError:
     pass
 print('PASS: partial-draft protection, locks, rejection policies, duplicate shortcut ownership', flush=True)
+
+shortcut_defaults = shortcut_config.normalized(base_shortcuts)
+MemorySettings.reset()
+assert shortcut_config.load(MemorySettings()) == shortcut_defaults
+for raw in ('{broken', '[]', '"Alt+1"', 'null', '123'):
+    MemorySettings.reset({'quick_field_keys/shortcuts': raw})
+    assert shortcut_config.load(MemorySettings()) == shortcut_defaults, raw
+MemorySettings.reset({
+    'quick_field_keys/shortcuts': json.dumps({'preset_1': 'F1', 'unknown': 'Alt+X'}),
+})
+loaded = shortcut_config.load(MemorySettings())
+assert loaded['preset_1'] == 'F1'
+assert loaded['preset_2'] == shortcut_defaults['preset_2']
+assert set(loaded) == set(shortcut_config.ACTIONS)
+for saved in ({'preset_2': 'Alt+1'}, {'undo': 'A'}, {'preset_1': 5}):
+    MemorySettings.reset({'quick_field_keys/shortcuts': json.dumps(saved)})
+    assert shortcut_config.load(MemorySettings()) == shortcut_defaults, saved
+print('PASS: shortcut load ignores unknown keys and falls back to defaults for corrupt, duplicate or bare keys', flush=True)
