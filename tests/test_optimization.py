@@ -47,14 +47,14 @@ class OptimizationTests(unittest.TestCase):
             'Optimization memory test', 'memory')
         features = []
         xs = (40, 10, 50, 20, 30)
-        for x, rank in zip(xs, (3, 1, None, 1, 2)):
+        for x, rank in zip(xs, (3, 1, None, 1, 2), strict=False):
             feature = QgsFeature(self.layer.fields())
             feature.setAttributes(['original', rank, 'same note', 'same tag'])
             feature.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(x, 10)))
             features.append(feature)
         self.assertTrue(self.layer.dataProvider().addFeatures(features)[0])
         self.ids = [feature.id() for feature in self.layer.getFeatures()]
-        self.x_by_id = dict(zip(self.ids, xs))
+        self.x_by_id = dict(zip(self.ids, xs, strict=False))
         self.project = QgsProject()
         self.project.addMapLayer(self.layer)
         self.iface = IsolatedIface(self.layer, crs=self.layer.crs())
@@ -278,7 +278,7 @@ class OptimizationTests(unittest.TestCase):
 
         self.assertEqual(self.layer.getFeature(fid)['status'], 'preset result')
         self.assertEqual(self.layer.getFeature(fid)['note'], 'same note')
-        for editor, ids, rows in zip(editors, captured, wrappers):
+        for editor, ids, rows in zip(editors, captured, wrappers, strict=False):
             self.assertEqual(editor.ids, ids)
             self.assertIs(editor.rows['status'][0], rows['status'][0])
             self.assertIs(editor.rows['note'][0], rows['note'][0])
@@ -372,7 +372,7 @@ class OptimizationTests(unittest.TestCase):
                 self.plugin.presets['1']['value'] = value
                 self.plugin.apply('1')
                 self.assertEqual([self.layer.getFeature(fid)['status'] for fid in self.ids[:3]], expected)
-                for editor, ids, rows in zip(editors, captured, wrappers):
+                for editor, ids, rows in zip(editors, captured, wrappers, strict=False):
                     self.assertEqual(editor.ids, ids)
                     self.assertIs(editor.rows['status'][0], rows['status'][0])
                     self.assertEqual(editor.rows['status'][0].value(), 'captured status draft')
@@ -387,10 +387,10 @@ class OptimizationTests(unittest.TestCase):
 
         self.assertEqual([self.layer.getFeature(fid)['tag'] for fid in self.ids],
                          ['same tag', 'partial tag', 'partial tag', 'same tag', 'same tag'])
-        for editor, ids, rows in zip(editors, captured, wrappers):
+        for editor, ids, rows in zip(editors, captured, wrappers, strict=False):
             self.assertEqual(editor.ids, ids)
             self.assertIs(editor.rows['tag'][0], rows['tag'][0])
-            self.assertTrue(editor.equal(editor.rows['tag'][0].value(), None))
+            self.assertTrue(rust_core.same_value(editor.rows['tag'][0].value(), None))
             self.assertEqual(editor.initial_values['tag'], (False, None))
             label = editor.form.itemAt(list(editor.rows).index('tag'),
                                       editing.QFormLayout.ItemRole.LabelRole).widget()
@@ -408,7 +408,7 @@ class OptimizationTests(unittest.TestCase):
             self.assertTrue(self.plugin.apply_changes(
                 other, {(other_fid, 'status'): 'other applied'}, 'Other layer write'))
             self.assertEqual(other.getFeature(other_fid)['status'], 'other applied')
-            for editor, ids, state in zip(editors, captured, before):
+            for editor, ids, state in zip(editors, captured, before, strict=False):
                 self.assertEqual(editor.ids, ids)
                 self.assertEqual((editor.initial_values, editor.form_changes()), state)
                 self.assertEqual(editor.changed_fields, {'status', 'note'})
@@ -443,9 +443,9 @@ class OptimizationTests(unittest.TestCase):
 
         self.assertTrue(self.plugin.apply_pending())
 
-        self.assertTrue(editor.equal(self.layer.getFeature(self.ids[0])['status'], None))
+        self.assertTrue(rust_core.same_value(self.layer.getFeature(self.ids[0])['status'], None))
         self.assertEqual(self.layer.getFeature(self.ids[1])['status'], 'original')
-        self.assertTrue(editor.equal(status.value(), None))
+        self.assertTrue(rust_core.same_value(status.value(), None))
         self.assertEqual(editor.initial_values['status'], (False, None))
         label = editor.form.itemAt(list(editor.rows).index('status'),
                                   editing.QFormLayout.ItemRole.LabelRole).widget()
@@ -464,10 +464,10 @@ class OptimizationTests(unittest.TestCase):
         finally:
             status.blockSignals(blocked)
 
-        self.assertTrue(all(editor.equal(self.layer.getFeature(fid)['status'], None) for fid in captured))
-        self.assertTrue(editor.equal(status.value(), None))
+        self.assertTrue(all(rust_core.same_value(self.layer.getFeature(fid)['status'], None) for fid in captured))
+        self.assertTrue(rust_core.same_value(status.value(), None))
         self.assertTrue(editor.initial_values['status'][0])
-        self.assertTrue(editor.equal(editor.initial_values['status'][1], None))
+        self.assertTrue(rust_core.same_value(editor.initial_values['status'][1], None))
         self.assertEqual(label.text(), 'status')
         self.assertEqual(editor.ids, captured)
         self.assertIs(editor.rows['status'][0], status)

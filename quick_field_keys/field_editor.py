@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
 from . import helpers, rust_core
 from .rust_core import layer_locked_names as locked_names
 from .rust_core import layer_writable_indices as writable_indices
+from .rust_core import writable_vector
 
 
 class FieldEditor(QDialog):
@@ -59,16 +60,28 @@ class FieldEditor(QDialog):
         layout.addWidget(self.scope)
         if embedded:
             self.scope.hide()
+        self._build_field_chooser(layout)
+        self._build_form_area(layout)
+        self._load_visible_names()
+        self.load_rows()
+        if embedded:
+            self._build_embedded_layout(layout, save_button)
+            return
+        self._build_dialog_layout(layout)
+
+    def _build_field_chooser(self, layout):
         choose = QPushButton('Choose visible / editable fields...')
         choose.setToolTip('Choose visible / editable fields — Select which columns appear and can be edited in this form.\n표시·편집 필드 선택 — 이 편집창에 표시하고 편집할 컬럼을 선택합니다. 레이어별로 기억합니다.')
         choose.clicked.connect(self.choose_fields)
-        if not embedded:
+        if not self.embedded:
             layout.addWidget(choose)
         else:
             choose.deleteLater()
+
+    def _build_form_area(self, layout):
         self.form_widget = QWidget()
         self.form = QFormLayout(self.form_widget)
-        if embedded:
+        if self.embedded:
             self.form.setContentsMargins(0, 0, 0, 0)
             layout.addWidget(self.form_widget)
         else:
@@ -76,32 +89,35 @@ class FieldEditor(QDialog):
             scroll.setWidgetResizable(True)
             scroll.setWidget(self.form_widget)
             layout.addWidget(scroll)
-        self.setting = f'quick_field_keys/visible_fields/{layer.id()}'
+
+    def _load_visible_names(self):
+        self.setting = f'quick_field_keys/visible_fields/{self.layer.id()}'
         try:
             names = json.loads(QgsSettings().value(self.setting, 'null'))
         except (TypeError, ValueError):
             names = None
-        allowed = [layer.fields()[i].name() for i in writable_indices(layer)]
+        allowed = [self.layer.fields()[i].name() for i in writable_indices(self.layer)]
         self.visible_names = [name for name in names if name in allowed] if isinstance(names, list) else allowed
-        self.load_rows()
-        if embedded:
-            self.save_button = save_button if save_button is not None else QToolButton(self)
-            self.save_button.setObjectName('save_feature_edits')
-            self.save_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
-            if not self.shared_save:
-                self.save_button.setAccessibleName('Apply feature edits / 피처 편집 반영')
-            self.save_button.setShortcut(QKeySequence(plugin.shortcut_key('save_feature')))
-            if not self.shared_save:
-                self.save_button.setToolTip('Apply feature edits — Apply modified, unlocked columns to the edit buffer.\n피처 편집 반영 — 수정한 잠금 해제 컬럼을 편집 버퍼에 반영합니다.')
-            self.refresh_save_state()
-            if save_button is None:
-                self.save_button.clicked.connect(self.apply_form)
-                row = QHBoxLayout()
-                row.addStretch(1)
-                row.addWidget(self.save_button)
-                layout.addLayout(row)
-            layer.destroyed.connect(self.layer_deleted)
-            return
+
+    def _build_embedded_layout(self, layout, save_button):
+        self.save_button = save_button if save_button is not None else QToolButton(self)
+        self.save_button.setObjectName('save_feature_edits')
+        self.save_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
+        if not self.shared_save:
+            self.save_button.setAccessibleName('Apply feature edits / 피처 편집 반영')
+        self.save_button.setShortcut(QKeySequence(self.plugin.shortcut_key('save_feature')))
+        if not self.shared_save:
+            self.save_button.setToolTip('Apply feature edits — Apply modified, unlocked columns to the edit buffer.\n피처 편집 반영 — 수정한 잠금 해제 컬럼을 편집 버퍼에 반영합니다.')
+        self.refresh_save_state()
+        if save_button is None:
+            self.save_button.clicked.connect(self.apply_form)
+            row = QHBoxLayout()
+            row.addStretch(1)
+            row.addWidget(self.save_button)
+            layout.addLayout(row)
+        self.layer.destroyed.connect(self.layer_deleted)
+
+    def _build_dialog_layout(self, layout):
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -130,9 +146,18 @@ class FieldEditor(QDialog):
         close.clicked.connect(self.close)
         layout.addWidget(close)
         self.refresh_status()
-        layer.destroyed.connect(self.layer_deleted)
+        self.layer.destroyed.connect(self.layer_deleted)
 
-    def load_rows(self):
+    def _summarize(self, name, features):
+        values = [feature[name] for feature in features if feature.isValid()]
+        same = bool(values) and all(rust_core.same_value(value, values[0]) for value in values)
+        return same, values[0] if same else None
+
+    @staticmethod
+    def _field_label(name, same):
+        return name + ('' if same else ' (mixed / empty)')
+
+    def _clear_rows(self):
         for wrapper, lock in self.rows.values():
             wrapper.blockSignals(True)
             # Nested row layouts can outlive removal until Qt processes deferred deletion.
@@ -148,6 +173,9 @@ class FieldEditor(QDialog):
         self.initial_values = {}
         if hasattr(self, 'save_button'):
             self.refresh_save_state()
+
+    def load_rows(self):
+        self._clear_rows()
         if self.layer is None:
             return
         features = [self.layer.getFeature(fid) for fid in self.ids]
@@ -155,35 +183,37 @@ class FieldEditor(QDialog):
         registry = QgsGui.editorWidgetRegistry()
         for name in self.visible_names:
             index = self.layer.fields().indexFromName(name)
-            if index not in allowed:
-                continue
-            if self.layer.editorWidgetSetup(index).type() == 'Hidden':
-                wrapper = registry.create('TextEdit', self.layer, index, {}, None, self.form_widget)
-            else:
-                wrapper = registry.create(self.layer, index, None, self.form_widget)
-            if wrapper is None:
-                continue
-            editor = wrapper.widget()
-            wrapper.setEnabled(bool(features) and not self.layer.readOnly())
-            values = [feature[name] for feature in features if feature.isValid()]
-            same = bool(values) and all(self.equal(value, values[0]) for value in values)
-            wrapper.setValue(values[0] if same else None)
-            self.initial_values[name] = (same, values[0] if same else None)
-            for button in editor.findChildren(QToolButton):
-                if not button.toolTip():
-                    button.setToolTip(f'Field input control — Change {name}. The navigator Save icon applies drafts and saves all target-layer edits.\n필드 입력 도구 — {name}의 입력값을 바꿉니다. 이동 패널의 저장 아이콘은 입력을 반영하고 대상 레이어의 모든 편집을 파일에 저장합니다.')
-            lock = QToolButton(self.form_widget)
-            lock.setObjectName(f'lock_{name}')
-            lock.setCheckable(True)
-            lock.setChecked(name in locked_names(self.layer))
-            lock.toggled.connect(lambda checked, field=name: self.set_field_lock(field, checked))
-            wrapper.valueChanged.connect(lambda *args, field=name: self.field_changed(field))
-            row = QHBoxLayout()
-            row.addWidget(editor, 1)
-            row.addWidget(lock)
-            self.form.addRow(name + ('' if same else ' (mixed / empty)'), row)
-            self.rows[name] = (wrapper, lock)
-            self.refresh_field_lock(name)
+            self._create_row(name, index, features, allowed, registry)
+
+    def _create_row(self, name, index, features, allowed, registry):
+        if index not in allowed:
+            return
+        if self.layer.editorWidgetSetup(index).type() == 'Hidden':
+            wrapper = registry.create('TextEdit', self.layer, index, {}, None, self.form_widget)
+        else:
+            wrapper = registry.create(self.layer, index, None, self.form_widget)
+        if wrapper is None:
+            return
+        editor = wrapper.widget()
+        wrapper.setEnabled(bool(features) and writable_vector(self.layer))
+        same, value = self._summarize(name, features)
+        wrapper.setValue(value)
+        self.initial_values[name] = (same, value)
+        for button in editor.findChildren(QToolButton):
+            if not button.toolTip():
+                button.setToolTip(f'Field input control — Change {name}. The navigator Save icon applies drafts and saves all target-layer edits.\n필드 입력 도구 — {name}의 입력값을 바꿉니다. 이동 패널의 저장 아이콘은 입력을 반영하고 대상 레이어의 모든 편집을 파일에 저장합니다.')
+        lock = QToolButton(self.form_widget)
+        lock.setObjectName(f'lock_{name}')
+        lock.setCheckable(True)
+        lock.setChecked(name in locked_names(self.layer))
+        lock.toggled.connect(lambda checked, field=name: self.set_field_lock(field, checked))
+        wrapper.valueChanged.connect(lambda *args, field=name: self.field_changed(field))
+        row = QHBoxLayout()
+        row.addWidget(editor, 1)
+        row.addWidget(lock)
+        self.form.addRow(self._field_label(name, same), row)
+        self.rows[name] = (wrapper, lock)
+        self.refresh_field_lock(name)
 
     def refresh_applied_values(self, layer, changes):
         if self.layer is not layer or not self.ids:
@@ -196,9 +226,7 @@ class FieldEditor(QDialog):
         for row, (name, (wrapper, _lock)) in enumerate(self.rows.items()):
             if name not in names:
                 continue
-            values = [feature[name] for feature in features if feature.isValid()]
-            same = bool(values) and all(self.equal(value, values[0]) for value in values)
-            value = values[0] if same else None
+            same, value = self._summarize(name, features)
             blocked = wrapper.blockSignals(True)
             try:
                 wrapper.setValue(value)
@@ -207,7 +235,7 @@ class FieldEditor(QDialog):
             self.initial_values[name] = (same, value)
             self.changed_fields.discard(name)
             label = self.form.itemAt(row, QFormLayout.ItemRole.LabelRole).widget()
-            label.setText(name + ('' if same else ' (mixed / empty)'))
+            label.setText(self._field_label(name, same))
         if hasattr(self, 'save_button'):
             self.refresh_save_state()
 
@@ -215,7 +243,7 @@ class FieldEditor(QDialog):
         if name not in self.rows or name in locked_names(self.layer):
             return
         same, initial = self.initial_values[name]
-        equal = self.equal(self.rows[name][0].value(), initial) if same else False
+        equal = rust_core.same_value(self.rows[name][0].value(), initial) if same else False
         if helpers.dirty(same, equal):
             self.changed_fields.add(name)
         else:
@@ -232,7 +260,7 @@ class FieldEditor(QDialog):
     def refresh_field_lock(self, name):
         wrapper, lock = self.rows[name]
         locked = name in locked_names(self.layer)
-        editable = bool(self.ids) and not self.layer.readOnly() and not locked
+        editable = bool(self.ids) and writable_vector(self.layer) and not locked
         wrapper.setEnabled(editable)
         wrapper.widget().setEnabled(editable)
         lock.setIcon(QIcon(str(Path(__file__).with_name('field_locked.svg' if locked else 'field_unlocked.svg'))))
@@ -264,15 +292,9 @@ class FieldEditor(QDialog):
         if hasattr(self, 'save_button'):
             self.refresh_save_state()
 
-    @staticmethod
-    def equal(left, right):
-        return rust_core.same_value(left, right)
-
     def choose_fields(self, checked=False):
         if self.layer is None:
             self.plugin.warn('The target layer was removed.')
-            return False
-        if self.has_form_edits() and not self.confirm_discard_form():
             return False
         dialog = QDialog(self)
         dialog.setWindowTitle('Choose fields shown in this editor')
@@ -285,13 +307,18 @@ class FieldEditor(QDialog):
             item.setCheckState(Qt.CheckState.Checked if name in self.visible_names else Qt.CheckState.Unchecked)
         layout.addWidget(items)
         row = QHBoxLayout()
+
+        def set_checked(state):
+            for i in range(items.count()):
+                items.item(i).setCheckState(state)
+
         for name, tooltip, state in (
             ('Select all', 'Select all — Check every available field.\n일괄 선택 — 사용 가능한 모든 필드를 체크합니다.', Qt.CheckState.Checked),
             ('Deselect all', 'Deselect all — Uncheck every field; values are not deleted.\n일괄 해제 — 모든 필드의 체크를 해제합니다. 필드 값은 삭제하지 않습니다.', Qt.CheckState.Unchecked),
         ):
             button = QPushButton(name)
             button.setToolTip(tooltip)
-            button.clicked.connect(lambda checked=False, value=state: [items.item(i).setCheckState(value) for i in range(items.count())])
+            button.clicked.connect(lambda checked=False, value=state: set_checked(value))
             row.addWidget(button)
         layout.addLayout(row)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -309,6 +336,8 @@ class FieldEditor(QDialog):
             if was_visible:
                 self.show()
         if accepted:
+            if self.has_form_edits() and not self.confirm_discard_form():
+                return False
             self.visible_names = [items.item(i).text() for i in range(items.count())
                                   if items.item(i).checkState() == Qt.CheckState.Checked]
             QgsSettings().setValue(self.setting, json.dumps(self.visible_names))
@@ -376,7 +405,7 @@ class FieldEditor(QDialog):
             f'Pending target: {target}. Shortcut changes: {len(pending)} ({fields or "none"}). '
             'Targets are captured when shortcuts are pressed; changing selection does not retarget them. '
             'Apply never saves the data file.')
-        # ponytail: cap the preview at 100 entries; pending data itself is never truncated.
+        # Cap the preview at 100 entries; pending data itself is never truncated.
         lines = [f'FID {fid} | {name} = {value!r}'
                  for (fid, name), value in list(pending.items())[:100]]
         if len(pending) > 100:
