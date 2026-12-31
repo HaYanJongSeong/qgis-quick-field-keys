@@ -3,13 +3,32 @@
 Run with:
     python3 -m unittest discover -s tests -p 'test_pure_python.py'
 """
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
+import build_release
 from quick_field_keys import helpers
+
+_verify_spec = importlib.util.spec_from_file_location(
+    'verify_release', ROOT / 'tools' / 'verify_release.py')
+verify_release = importlib.util.module_from_spec(_verify_spec)
+_verify_spec.loader.exec_module(verify_release)
+
+METADATA_VERSION = next(
+    line.split('=', 1)[1].strip()
+    for line in (ROOT / 'quick_field_keys' / 'metadata.txt').read_text(encoding='utf-8').splitlines()
+    if line.startswith('version='))
 
 
 class FakeLock:
@@ -172,6 +191,148 @@ class DraftTests(unittest.TestCase):
     def test_applicable_fields_skips_locked_and_unchanged(self):
         rows = {'status': (None, FakeLock(False)), 'note': (None, FakeLock(True))}
         self.assertEqual(helpers.applicable_fields(rows, {'status', 'note'}), ['status'])
+
+
+def expected_release_sources():
+    package = ROOT / 'quick_field_keys'
+    files = {f'quick_field_keys/{path.name}': path for path in package.iterdir()
+             if path.is_file() and path.suffix.lower() in {'.py', '.txt', '.svg'}}
+    files.update({f'quick_field_keys/{name}': ROOT / name
+                  for name in ('README.md', 'LICENSE', 'LICENSE.FeatureNavEd', 'CHANGELOG.md')})
+    return files
+
+
+def release_record(archive):
+    data = archive.read_bytes()
+    entries = []
+    with zipfile.ZipFile(archive) as zipped:
+        for name in zipped.namelist():
+            body = zipped.read(name)
+            entries.append({
+                'name': name,
+                'sha256': hashlib.sha256(body).hexdigest(),
+                'sha256_lf': hashlib.sha256(body.replace(b'\r\n', b'\n')).hexdigest(),
+                'line_endings': 'text',
+            })
+    return {
+        'version': METADATA_VERSION,
+        'release': 'local-test',
+        'commit': 'local-test',
+        'asset': {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()},
+        'entries': entries,
+    }
+
+
+class ReleaseToolingTests(unittest.TestCase):
+    def test_build_packages_current_sources_and_cleans_temporary_output(self):
+        with tempfile.TemporaryDirectory(prefix='qfk-build-test-') as temporary:
+            out = Path(temporary) / 'output'
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                archive = build_release.build(out)
+            self.assertEqual(archive, out / f'quick_field_keys_{METADATA_VERSION}.zip')
+            self.assertEqual(printed.getvalue().strip(), str(archive))
+            self.assertEqual([path.name for path in out.iterdir()], [archive.name])
+            expected = expected_release_sources()
+            self.assertIn('quick_field_keys/helpers.py', expected)
+            self.assertIn('quick_field_keys/field_editor.py', expected)
+            with zipfile.ZipFile(archive) as zipped:
+                self.assertIsNone(zipped.testzip())
+                names = zipped.namelist()
+                self.assertEqual(len(names), len(expected))
+                self.assertEqual(set(names), set(expected))
+                for name, source in expected.items():
+                    self.assertEqual(zipped.read(name), source.read_bytes(), name)
+            temporary_path = Path(temporary)
+        self.assertFalse(temporary_path.exists(), 'Temporary build output must be removed')
+
+    def test_build_refuses_to_overwrite_an_existing_archive(self):
+        with tempfile.TemporaryDirectory(prefix='qfk-build-test-') as temporary:
+            out = Path(temporary)
+            archive = out / f'quick_field_keys_{METADATA_VERSION}.zip'
+            archive.write_bytes(b'previous release')
+            with self.assertRaises(FileExistsError), contextlib.redirect_stdout(io.StringIO()):
+                build_release.build(out)
+            self.assertEqual(archive.read_bytes(), b'previous release')
+
+    def test_verify_release_accepts_a_matching_archive_and_record(self):
+        with tempfile.TemporaryDirectory(prefix='qfk-verify-test-') as temporary:
+            out = Path(temporary) / 'output'
+            with contextlib.redirect_stdout(io.StringIO()):
+                archive = build_release.build(out)
+            record_path = Path(temporary) / 'record.json'
+            record_path.write_text(json.dumps(release_record(archive), ensure_ascii=False), encoding='utf-8')
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = verify_release.main(['verify_release.py', str(record_path), str(archive)])
+            self.assertEqual(status, 0, output.getvalue() + errors.getvalue())
+            self.assertIn('RESULT OK', output.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()):
+                problems = verify_release.compare(release_record(archive), archive, strict_asset=True)
+            self.assertEqual(problems, [])
+
+    def test_verify_release_build_mode_rebuilds_and_cleans_its_temporary_directory(self):
+        with tempfile.TemporaryDirectory(prefix='qfk-verify-test-') as temporary:
+            out = Path(temporary) / 'output'
+            with contextlib.redirect_stdout(io.StringIO()):
+                archive = build_release.build(out)
+            record_path = Path(temporary) / 'record.json'
+            record_path.write_text(json.dumps(release_record(archive), ensure_ascii=False), encoding='utf-8')
+            temp_root = Path(tempfile.gettempdir())
+            before = set(temp_root.glob('qfk-build-*'))
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = verify_release.main(['verify_release.py', str(record_path), '--build'])
+            self.assertEqual(status, 0, output.getvalue() + errors.getvalue())
+            self.assertIn('RESULT OK', output.getvalue())
+            after = set(temp_root.glob('qfk-build-*'))
+            self.assertEqual(after - before, set(), '--build must remove its temporary directory')
+
+    def test_verify_release_reports_missing_and_changed_entries(self):
+        with tempfile.TemporaryDirectory(prefix='qfk-verify-test-') as temporary:
+            out = Path(temporary) / 'output'
+            with contextlib.redirect_stdout(io.StringIO()):
+                archive = build_release.build(out)
+            record = release_record(archive)
+            tampered = Path(temporary) / 'tampered.zip'
+            with zipfile.ZipFile(archive) as source, zipfile.ZipFile(tampered, 'w') as target:
+                for name in source.namelist():
+                    if name == 'quick_field_keys/helpers.py':
+                        continue
+                    body = source.read(name)
+                    if name == 'quick_field_keys/README.md':
+                        body += b'\nchanged\n'
+                    target.writestr(name, body)
+            with contextlib.redirect_stdout(io.StringIO()):
+                strict = verify_release.compare(record, tampered, strict_asset=True)
+                relaxed = verify_release.compare(record, tampered, strict_asset=False)
+            self.assertIn('entry list differs from the record', strict)
+            self.assertIn('entry missing: quick_field_keys/helpers.py', strict)
+            self.assertIn('entry content differs: quick_field_keys/README.md', strict)
+            self.assertTrue(any('archive SHA-256 differs' in problem for problem in strict))
+            self.assertIn('entry missing: quick_field_keys/helpers.py', relaxed)
+            self.assertIn('entry content differs: quick_field_keys/README.md', relaxed)
+            self.assertFalse(any('SHA-256' in problem for problem in relaxed))
+            record_path = Path(temporary) / 'record.json'
+            record_path.write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = verify_release.main(['verify_release.py', str(record_path), str(tampered)])
+            self.assertEqual(status, 1)
+            self.assertIn('RESULT FAIL', output.getvalue())
+            self.assertIn('PROBLEM: entry missing: quick_field_keys/helpers.py', output.getvalue())
+
+    def test_verify_release_usage_errors_and_line_endings(self):
+        self.assertEqual(verify_release.normalized(b'a\r\nb\r\n'), b'a\nb\n')
+        with tempfile.TemporaryDirectory(prefix='qfk-verify-test-') as temporary:
+            missing = Path(temporary) / 'missing.json'
+            for argv in (['verify_release.py'], ['verify_release.py', str(missing)]):
+                with self.subTest(argv=argv):
+                    output, errors = io.StringIO(), io.StringIO()
+                    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                        status = verify_release.main(argv)
+                    self.assertEqual(status, 2)
+                    self.assertTrue(errors.getvalue().strip())
 
 
 if __name__ == '__main__':
