@@ -13,10 +13,10 @@ QGIS용 Python 플러그인. 레이어를 순회하며 속성을 프리셋·키�
 
 | 항목 | 값 |
 |---|---|
-| 저장소 버전 | 2.0.1 (`metadata.txt`), 로컬 ZIP 빌드 완료·미업로드 |
-| 공식 페이지 | https://plugins.qgis.org/plugins/quick_field_keys/version/2.0.0/ — **Approved yes** (2.0.1은 업로드·승인 전) |
+| 저장소 버전 | 2.0.1 (`metadata.txt`), `release/2.0.1.json` 기록, **업로드 완료·승인 대기(in review)** (2026-12-31 제출) |
+| 공식 페이지 | https://plugins.qgis.org/plugins/quick_field_keys/version/2.0.0/ — **Approved yes** (2.0.1은 2026-12-31 업로드·검토 중) |
 | 공식 배포 ZIP | 2.0.0: 68,105바이트, SHA-256 `d2258322b8de1c13d71d2b3f8cbabd7c5eb6237786ec0b8b6aaee0d112dd3d1d` |
-| 목록 페이지 최신 버전 | 2.0.0 |
+| 목록 페이지 최신 버전 | 승인 2.0.0 / 2.0.1 in review |
 | 로컬 2.0.1 ZIP | `dist/quick_field_keys_2.0.1.zip` — 66,611바이트, SHA-256 `00dc4c050b50263beb131e634bec8621f8eaffbfbe8f2945a00ab431fe8930db` (`.gitignore` 대상, 공개 배포본 아님) |
 | `metadata.txt` | `version=2.0.1`, `qgisMinimumVersion=3.44`, `qgisMaximumVersion=4.99`, `experimental=False` |
 | 배포 시점 커밋 | 공개 2.0.0은 `e2a427743eda4d07ab53760b986fc9103f0af4b6`. 2.0.1 로컬 커밋은 `git log -1`로 확인한다. |
@@ -66,7 +66,7 @@ QGIS용 Python 플러그인. 레이어를 순회하며 속성을 프리셋·키�
 - QGIS 3.44(Linux/Qt5 계열), macOS, Linux 데스크톱 GUI(Linux는 컨테이너 offscreen 헤드리스만 확인).
 - 물리 키보드 단축키 실사용, Plugin Manager를 통한 설치 경로.
 - 대용량 레이어나 실제 업무 데이터에서의 성능.
-- 2.0.1의 plugins.qgis.org 업로드·승인.
+- 2.0.1의 plugins.qgis.org 업로드 후 승인(제출만 완료, 승인 전).
 
 ## 이어서 개발하는 방법
 
@@ -127,8 +127,7 @@ python build_release.py /path/to/output
 ## 공개본 검증
 
 `release/2.0.0.json`에 공개 ZIP의 SHA-256과 엔트리 30개의 해시(원본 바이트와 LF 정규화)를 기록했다.
-ZIP 바이트는 재현되지 않으므로 이 기록이 "우리가 올린 그 파일인가"의 기준이다. 2.0.1 공개 기록은
-업로드 후 작성한다.
+ZIP 바이트는 재현되지 않으므로 이 기록이 "우리가 올린 그 파일인가"의 기준이다. 2.0.1 공개 기록은 `release/2.0.1.json`에 작성했다(업로드 ZIP과 동일).
 
 ```text
 python tools/verify_release.py release/2.0.0.json quick_field_keys_2.0.0.zip
