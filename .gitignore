@@ -3,3 +3,4 @@ __pycache__/
 *.zip
 dist/
 .venv/
+.archify/
