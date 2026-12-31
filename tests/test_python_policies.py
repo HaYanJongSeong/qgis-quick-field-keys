@@ -11,9 +11,8 @@ from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtWidgets import QToolButton
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-core, drafts, identity, session, themes, view = (
-    import_module('quick_field_keys.rust_' + name)
-    for name in ('core', 'drafts', 'identity', 'session', 'themes', 'view'))
+core = import_module('quick_field_keys.rust_core')
+helpers = import_module('quick_field_keys.helpers')
 navigation = import_module('quick_field_keys.navigation')
 shortcut_config = import_module('quick_field_keys.shortcuts')
 
@@ -79,24 +78,24 @@ assert core.locked_names('{"status": true}') == set()
 assert core.locked_names('broken') == set()
 print('PASS: NULL, zero, unbounded integers, empty navigation, malformed locks', flush=True)
 
-assert identity.same_text('a\0b', 'a\0b')
-assert not identity.same_text('1', 1)
-assert identity.source_hash('memory', '한글\0source') == hashlib.sha256('memory\n한글\0source'.encode()).hexdigest()
-assert identity.session_key('') == 'quick_field_keys/navigator/sessions/' + hashlib.sha256(b'__unsaved_project__').hexdigest()
+assert helpers.same_text('a\0b', 'a\0b')
+assert not helpers.same_text('1', 1)
+assert helpers.source_hash('memory', '한글\0source') == hashlib.sha256('memory\n한글\0source'.encode()).hexdigest()
+assert helpers.session_key('') == 'quick_field_keys/navigator/sessions/' + hashlib.sha256(b'__unsaved_project__').hexdigest()
 state = json.loads(json.dumps(navigation.session_state(
     'id', '한글', 'hash', '', None, True, [9, 4], -1,
     [4], False, [9, 4, 9], 3, 1000), ensure_ascii=False))
 assert state['feature_id'] is None and state['selection_snapshot'] == [4, 9]
 assert state['layer_name'] == '한글' and state['selection'] == [4]
-assert session.restore_index([], (99, 100)) == -1
-assert session.restore_index([9, 4], (4, 0)) == 1
-assert session.restore_index([9, 4], (99, 100)) == 1
-assert session.zoom_mode(0, False) == 3
-assert session.scale(10 ** 1000) == 1000
-assert view.choose([9, 4], {4}, (9, [4])) == ([4], 0)
-assert view.choose([], None, (9, [])) == ([], -1)
-assert themes.theme_index(1, -1, []) is None
-assert themes.theme_index(-1, -1, [False, False]) == 1
+assert helpers.restore_index([], (99, 100)) == -1
+assert helpers.restore_index([9, 4], (4, 0)) == 1
+assert helpers.restore_index([9, 4], (99, 100)) == 1
+assert helpers.validated_session_state({'auto_zoom': False})[0]['zoom_mode'] == 3
+assert helpers.validated_session_state({'scale': 10 ** 1000})[0]['scale'] == 1000
+assert helpers.choose([9, 4], {4}, (9, [4])) == ([4], 0)
+assert helpers.choose([], None, (9, [])) == ([], -1)
+assert helpers.theme_index(1, -1, []) is None
+assert helpers.theme_index(-1, -1, [False, False]) == 1
 print('PASS: exact identities, Unicode session schema, stale/ambiguous/empty restoration', flush=True)
 
 locked = QToolButton()
@@ -104,10 +103,10 @@ locked.setCheckable(True)
 locked.setChecked(True)
 unlocked = QToolButton()
 rows = {'status': (None, unlocked), 'note': (None, locked)}
-assert drafts.refresh_fields([1, 2], rows, ({(1, 'status'): 'preset'}, {'status'})) == set()
-assert drafts.refresh_fields([1, 2], rows, ({(1, 'status'): 'a', (2, 'status'): 'b'}, {'status'})) == {'status'}
-assert drafts.applicable_fields(rows, {'status', 'note'}) == ['status']
-assert not drafts.dirty(True, True) and drafts.dirty(False, True)
+assert helpers.refresh_fields([1, 2], rows, ({(1, 'status'): 'preset'}, {'status'})) == set()
+assert helpers.refresh_fields([1, 2], rows, ({(1, 'status'): 'a', (2, 'status'): 'b'}, {'status'})) == {'status'}
+assert helpers.applicable_fields(rows, {'status', 'note'}) == ['status']
+assert not helpers.dirty(True, True) and helpers.dirty(False, True)
 base_shortcuts = {name: value for name, (_, value) in shortcut_config.ACTIONS.items()}
 assert shortcut_config.normalized(base_shortcuts)['preset_1'] == 'Alt+1'
 try:

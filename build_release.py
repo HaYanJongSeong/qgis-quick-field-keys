@@ -25,9 +25,7 @@ def build(output):
     if general['license'] != 'GPL-3.0-or-later':
         raise ValueError(f'Invalid license: {general["license"]}')
     files = {f'quick_field_keys/{name}': package / name
-             for name in ('__init__.py', 'plugin.py', 'bulk_reads.py', 'navigation.py', 'field_editor.py', 'shortcuts.py', 'map_themes.py', 'rust_core.py', 'rust_session.py', 'rust_drafts.py', 'rust_themes.py', 'metadata.txt', 'icon.svg', 'previous_view.svg', 'visible_fields.svg', 'field_locked.svg', 'field_unlocked.svg', 'settings.svg', 'flash_features.svg')}
-    files['quick_field_keys/rust_view.py'] = package / 'rust_view.py'
-    files['quick_field_keys/rust_identity.py'] = package / 'rust_identity.py'
+             for name in ('__init__.py', 'plugin.py', 'bulk_reads.py', 'navigation.py', 'field_editor.py', 'shortcuts.py', 'map_themes.py', 'helpers.py', 'rust_core.py', 'metadata.txt', 'icon.svg', 'previous_view.svg', 'visible_fields.svg', 'field_locked.svg', 'field_unlocked.svg', 'settings.svg', 'flash_features.svg')}
     files.update({f'quick_field_keys/{name}': root / name
                   for name in ('README.md', 'LICENSE', 'LICENSE.FeatureNavEd', 'CHANGELOG.md')})
     for archive_name, source in files.items():

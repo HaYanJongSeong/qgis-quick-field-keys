@@ -28,7 +28,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from . import rust_core, rust_drafts
+from . import helpers, rust_core
 from .rust_core import layer_locked_names as locked_names
 from .rust_core import layer_writable_indices as writable_indices
 
@@ -189,7 +189,7 @@ class FieldEditor(QDialog):
         if self.layer is not layer or not self.ids:
             return
         captured = set(self.ids)
-        names = rust_drafts.refresh_fields(captured, self.rows, (changes, self.changed_fields))
+        names = helpers.refresh_fields(captured, self.rows, (changes, self.changed_fields))
         if not names:
             return
         features = [layer.getFeature(fid) for fid in self.ids]
@@ -216,7 +216,7 @@ class FieldEditor(QDialog):
             return
         same, initial = self.initial_values[name]
         equal = self.equal(self.rows[name][0].value(), initial) if same else False
-        if rust_drafts.dirty(same, equal):
+        if helpers.dirty(same, equal):
             self.changed_fields.add(name)
         else:
             self.changed_fields.discard(name)
@@ -335,7 +335,7 @@ class FieldEditor(QDialog):
 
     def form_changes(self):
         return {(fid, name): wrapper.value()
-                    for name in rust_drafts.applicable_fields(self.rows, self.changed_fields)
+                    for name in helpers.applicable_fields(self.rows, self.changed_fields)
                     for wrapper, lock in (self.rows[name],)
                     for fid in self.ids}
 

@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 from qgis.core import QgsMapThemeCollection
 
-from .rust_themes import theme_index
+from .helpers import theme_index
 
 if TYPE_CHECKING:
     from .navigation import QuickFieldNavigator
