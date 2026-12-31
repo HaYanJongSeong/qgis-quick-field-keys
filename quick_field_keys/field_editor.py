@@ -197,7 +197,7 @@ class FieldEditor(QDialog):
         editor = wrapper.widget()
         wrapper.setEnabled(bool(features) and writable_vector(self.layer))
         same, value = self._summarize(name, features)
-        wrapper.setValue(value)
+        wrapper.setValues(value, [])
         self.initial_values[name] = (same, value)
         for button in editor.findChildren(QToolButton):
             if not button.toolTip():
@@ -229,7 +229,7 @@ class FieldEditor(QDialog):
             same, value = self._summarize(name, features)
             blocked = wrapper.blockSignals(True)
             try:
-                wrapper.setValue(value)
+                wrapper.setValues(value, [])
             finally:
                 wrapper.blockSignals(blocked)
             self.initial_values[name] = (same, value)
@@ -280,7 +280,7 @@ class FieldEditor(QDialog):
                 lock.setChecked(False)
                 lock.blockSignals(False)
                 return
-            wrapper.setValue(self.initial_values[name][1])
+            wrapper.setValues(self.initial_values[name][1], [])
             self.changed_fields.discard(name)
         names = locked_names(self.layer)
         if locked:
