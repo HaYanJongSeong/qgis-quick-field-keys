@@ -9,20 +9,39 @@ import os
 from pathlib import Path
 
 from qgis.core import (
-    Qgis, QgsApplication, QgsCoordinateTransform, QgsExpression, QgsFeatureRequest,
-    QgsMapLayerProxyModel, QgsProject, QgsRectangle, QgsSettings,
+    Qgis,
+    QgsApplication,
+    QgsCoordinateTransform,
+    QgsExpression,
+    QgsFeatureRequest,
+    QgsMapLayerProxyModel,
+    QgsProject,
+    QgsRectangle,
+    QgsSettings,
     QgsVectorLayer,
 )
 from qgis.gui import QgsExpressionLineEdit, QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QByteArray, Qt
 from qgis.PyQt.QtGui import QIcon, QKeySequence
+
 try:
     from qgis.PyQt.QtGui import QShortcut
 except ImportError:
     from qgis.PyQt.QtWidgets import QShortcut
 from qgis.PyQt.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDockWidget, QDoubleSpinBox,
-    QHBoxLayout, QLabel, QPushButton, QScrollArea, QStyle, QToolButton, QVBoxLayout, QWidget,
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDockWidget,
+    QDoubleSpinBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QStyle,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import rust_core, rust_identity, rust_session, rust_view
@@ -213,7 +232,7 @@ class QuickFieldNavigator(QDockWidget):
         presets = QPushButton('Shortcuts for value apply to Field')
         presets.setObjectName('value_presets')
         self.presets_button = presets
-        presets.setToolTip('Shortcuts for value apply to Field: configure a target layer, field and value for immediate, undoable preset edits. Default keys are Alt+1–9; file save remains manual.\n필드 값 적용 단축키: 프리셋별 대상 레이어·필드·값을 지정합니다. 기본 키 Alt+1~9로 즉시 편집하며 Undo로 되돌릴 수 있습니다. 파일 저장은 별도입니다.')
+        presets.setToolTip('Shortcuts for value apply to Field: configure a target layer, field and value for immediate, undoable preset edits. Default keys are Alt+1-9; file save remains manual.\n필드 값 적용 단축키: 프리셋별 대상 레이어·필드·값을 지정합니다. 기본 키 Alt+1~9로 즉시 편집하며 Undo로 되돌릴 수 있습니다. 파일 저장은 별도입니다.')
         presets.clicked.connect(plugin.configure)
         row.addWidget(presets, 1)
         self.columns_button = QToolButton(self)
@@ -456,7 +475,7 @@ class QuickFieldNavigator(QDockWidget):
             return
         try:
             self.iface.mapCanvas().flashFeatureIds(target, ids)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # QGIS canvas boundary
             self.plugin.warn(f'Feature flash failed / 객체 반짝임 실패: {error}')
 
     def remember_view(self):
@@ -483,7 +502,7 @@ class QuickFieldNavigator(QDockWidget):
         try:
             if crs != canvas.mapSettings().destinationCrs():
                 extent = QgsCoordinateTransform(crs, canvas.mapSettings().destinationCrs(), self.project).transformBoundingBox(extent)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # QGIS transform boundary
             self.plugin.warn(f'Could not restore the previous view: {error}')
             return
         if not self.allow_field_navigation():
@@ -532,7 +551,7 @@ class QuickFieldNavigator(QDockWidget):
                 if self.zoom_mode.currentIndex() != 1:
                     canvas.zoomScale(self.scale.value())
             canvas.refresh()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # QGIS canvas boundary
             self.plugin.warn(f'Feature selected, but zoom failed: {error}')
 
     def update_position(self, *args):
@@ -750,7 +769,7 @@ class QuickFieldNavigator(QDockWidget):
         ):
             try:
                 getattr(self.layer, name).disconnect(callback)
-            except (TypeError, RuntimeError):
+            except (TypeError, RuntimeError):  # noqa: PERF203  # Qt raises when a signal is not connected
                 pass
 
     @staticmethod

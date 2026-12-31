@@ -99,17 +99,21 @@ def main(argv: list[str]) -> int:
             print("--build takes no archive path", file=sys.stderr)
             return 2
         root = Path(__file__).resolve().parents[1]
-        out = Path(tempfile.mkdtemp(prefix="qfk-build-"))
-        result = subprocess.run(
-            [sys.executable, "-B", str(root / "build_release.py"), str(out)],
-            cwd=root, capture_output=True, text=True, encoding="utf-8",
-        )
-        if result.returncode != 0:
-            print(result.stdout, result.stderr, file=sys.stderr)
-            return 1
-        archive = next(out.glob("*.zip"))
-        print(f"built          {archive.name}")
-        problems = compare(record, archive, strict_asset=False)
+        with tempfile.TemporaryDirectory(prefix="qfk-build-") as temporary:
+            out = Path(temporary)
+            result = subprocess.run(
+                [sys.executable, "-B", str(root / "build_release.py"), str(out)],
+                cwd=root, capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            if result.returncode != 0:
+                print(result.stdout, result.stderr, file=sys.stderr)
+                return 1
+            archive = next(iter(sorted(out.glob("*.zip"))), None)
+            if archive is None:
+                print("build produced no release archive", file=sys.stderr)
+                return 1
+            print(f"built          {archive.name}")
+            problems = compare(record, archive, strict_asset=False)
     else:
         if not args:
             print("give the archive to verify, or --build", file=sys.stderr)

@@ -1,8 +1,8 @@
 """Package validated public source files into a QGIS installation ZIP."""
 import ast
 import configparser
-from pathlib import Path
 import sys
+from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 STAMP = (2026, 1, 1, 0, 0, 0)
@@ -22,7 +22,8 @@ def build(output):
     for key in ('homepage', 'repository', 'tracker'):
         if not general[key].startswith('https://github.com/HaYanJongSeong/qgis-quick-field-keys'):
             raise ValueError(f'Invalid public URL: {key}')
-    assert general['license'] == 'GPL-3.0-or-later'
+    if general['license'] != 'GPL-3.0-or-later':
+        raise ValueError(f'Invalid license: {general["license"]}')
     files = {f'quick_field_keys/{name}': package / name
              for name in ('__init__.py', 'plugin.py', 'bulk_reads.py', 'navigation.py', 'field_editor.py', 'shortcuts.py', 'map_themes.py', 'rust_core.py', 'rust_session.py', 'rust_drafts.py', 'rust_themes.py', 'metadata.txt', 'icon.svg', 'previous_view.svg', 'visible_fields.svg', 'field_locked.svg', 'field_unlocked.svg', 'settings.svg', 'flash_features.svg')}
     files['quick_field_keys/rust_view.py'] = package / 'rust_view.py'
@@ -38,8 +39,10 @@ def build(output):
                 and source.suffix.lower() not in {'.py', '.txt', '.svg', '.md'}):
             raise ValueError('Generated files must not be included in the release.')
     license_text = (root / 'LICENSE').read_text(encoding='utf-8')
-    assert 'GNU GENERAL PUBLIC LICENSE' in license_text
-    assert 'Version 3, 29 June 2007' in license_text
+    if 'GNU GENERAL PUBLIC LICENSE' not in license_text:
+        raise ValueError('LICENSE does not contain the GNU General Public License text')
+    if 'Version 3, 29 June 2007' not in license_text:
+        raise ValueError('LICENSE is not GPL version 3')
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     archive = output / f'quick_field_keys_{general["version"]}.zip'
@@ -53,12 +56,16 @@ def build(output):
             info.external_attr = 0o644 << 16
             zipped.writestr(info, source.read_bytes(), compresslevel=9)
     with ZipFile(archive) as zipped:
-        assert zipped.testzip() is None
-        assert set(zipped.namelist()) == set(files)
-        assert len(zipped.namelist()) == len(files)
+        if zipped.testzip() is not None:
+            raise RuntimeError('Release archive failed its CRC check')
+        names = zipped.namelist()
+        if set(names) != set(files) or len(names) != len(files):
+            raise RuntimeError('Release archive entries do not match the source list')
         for archive_name, source in files.items():
-            assert zipped.read(archive_name) == source.read_bytes(), archive_name
-    assert archive.stat().st_size < 25 * 1024 * 1024
+            if zipped.read(archive_name) != source.read_bytes():
+                raise RuntimeError(f'Release archive content mismatch: {archive_name}')
+    if archive.stat().st_size >= 25 * 1024 * 1024:
+        raise ValueError('Release archive exceeds the 25 MiB limit')
     print(archive)
     return archive
 

@@ -11,9 +11,21 @@ from qgis.gui import QgsGui
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-    QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QScrollArea, QStyle, QTextEdit, QToolButton, QVBoxLayout, QWidget,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QStyle,
+    QTextEdit,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import rust_core, rust_drafts
@@ -181,7 +193,7 @@ class FieldEditor(QDialog):
         if not names:
             return
         features = [layer.getFeature(fid) for fid in self.ids]
-        for row, (name, (wrapper, lock)) in enumerate(self.rows.items()):
+        for row, (name, (wrapper, _lock)) in enumerate(self.rows.items()):
             if name not in names:
                 continue
             values = [feature[name] for feature in features if feature.isValid()]

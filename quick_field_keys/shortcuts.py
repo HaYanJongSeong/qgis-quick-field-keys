@@ -2,16 +2,25 @@
 
 Plugin-only shortcut configuration; never change other QGIS bindings.
 """
-from . import rust_core
 import json
 
-from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QKeySequenceEdit, QLabel,
-    QScrollArea, QStyle, QToolButton, QVBoxLayout, QWidget,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QHBoxLayout,
+    QKeySequenceEdit,
+    QLabel,
+    QScrollArea,
+    QStyle,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
 
+from . import rust_core
 
 ACTIONS = {f'preset_{key}': (f'Preset {key} / 프리셋 {key}', f'Alt+{key}') for key in range(1, 10)}
 ACTIONS.update({
@@ -99,7 +108,7 @@ def dialog_view(plugin):
     content = QWidget()
     form = QFormLayout(content)
     controls = {}
-    for name, (label, default) in ACTIONS.items():
+    for name, (label, _) in ACTIONS.items():
         edit = QKeySequenceEdit(QKeySequence(plugin.shortcut_map[name]))
         edit.setObjectName(name)
         edit.setToolTip(f'{label}\nPress a new key combination; clear to disable.\n키 조합을 눌러 지정합니다. 비우면 미지정 상태입니다.')

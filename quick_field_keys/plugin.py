@@ -4,19 +4,28 @@ from pathlib import Path
 
 from qgis.core import QgsProject, QgsSettings, QgsVariantUtils, QgsVectorLayer
 from qgis.PyQt.QtGui import QIcon, QKeySequence
+
 try:
     from qgis.PyQt.QtGui import QAction, QShortcut
 except ImportError:
     from qgis.PyQt.QtWidgets import QAction, QShortcut
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QVBoxLayout,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QVBoxLayout,
 )
-from . import rust_core, shortcuts as shortcut_config
+
+from . import rust_core
+from . import shortcuts as shortcut_config
 from .bulk_reads import BatchFeatureReader
 from .rust_core import layer_locked_names as locked_names
 from .rust_core import layer_writable_indices as writable_indices
-
 
 SETTING = 'quick_field_keys/presets'
 MENU = 'Quick Field Keys'
@@ -155,7 +164,7 @@ class QuickFieldKeys:
                 layer.undoStack().indexChanged.disconnect(stack_slot)
                 layer.editingStopped.disconnect(stop_slot)
                 layer.destroyed.disconnect(destroy_slot)
-            except (RuntimeError, TypeError):
+            except (RuntimeError, TypeError):  # noqa: PERF203  # Qt raises when a signal is not connected
                 pass
         self.history_layers.clear()
         self.applied_history.clear()
@@ -385,7 +394,7 @@ class QuickFieldKeys:
                 canvas = self.iface.mapCanvas()
                 canvas.zoomToSelected(layer)
                 canvas.flashFeatureIds(layer, list(targets))
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # QGIS canvas boundary
             self.warn(f'Values reverted, but map focus or flash failed: {error}')
 
     def apply_changes(self, layer, changes, title, record_history=True):
@@ -479,13 +488,10 @@ class QuickFieldKeys:
             ordered = project.layerTreeRoot().layerOrder()
         except (AttributeError, RuntimeError):
             ordered = []
-        for layer in ordered:
-            if usable_vector(layer):
-                layers.append(layer)
+        layers = [layer for layer in ordered if usable_vector(layer)]
         known = {layer.id() for layer in layers}
-        for layer in project.mapLayers().values():
-            if usable_vector(layer) and layer.id() not in known:
-                layers.append(layer)
+        layers.extend(layer for layer in project.mapLayers().values()
+                      if usable_vector(layer) and layer.id() not in known)
         return layers
 
     @staticmethod
@@ -562,7 +568,7 @@ class QuickFieldKeys:
             controls[key] = (layer_combo, combo, text, null)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setToolTip('OK — Validate and save Alt+1–9 presets; do not edit feature values yet.\n확인 — Alt+1~9 프리셋을 검증하고 저장합니다. 객체 값은 아직 수정하지 않습니다.')
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setToolTip('OK — Validate and save Alt+1-9 presets; do not edit feature values yet.\n확인 — Alt+1~9 프리셋을 검증하고 저장합니다. 객체 값은 아직 수정하지 않습니다.')
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setToolTip('Cancel — Close without changing the saved presets.\n취소 — 저장된 프리셋을 변경하지 않고 닫습니다.')
         layout.addWidget(buttons)
         return dialog, controls, buttons
