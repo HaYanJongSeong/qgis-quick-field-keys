@@ -5,6 +5,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+if sys.flags.optimize:
+    raise SystemExit('Refusing to run under python -O: test scripts rely on top-level assert statements.')
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 native_attempts: list[str] = []
@@ -42,7 +45,9 @@ with tempfile.TemporaryDirectory(prefix='qfk_python_profile_', ignore_cleanup_er
     from qgis.gui import QgsGui
     QgsGui.editorWidgetRegistry().initEditors()
     print(f'Runtime: QGIS {Qgis.QGIS_VERSION}; Qt {QT_VERSION_STR}; PyQt {PYQT_VERSION_STR}', flush=True)
-    for name in (sys.argv[1:] or ('test_qgis.py', 'test_navigation.py', 'test_optimization.py', 'test_bulk_reads.py')):
+    for name in (sys.argv[1:] or (
+            'test_python_ui_lifecycle.py', 'test_python_policies.py', 'test_qgis.py',
+            'test_navigation.py', 'test_optimization.py', 'test_bulk_reads.py')):
         test = Path(__file__).with_name(name)
         namespace = {'__file__': str(test), 'test_persistent_save': True}
         exec(compile(test.read_text(encoding='utf-8'), str(test), 'exec'), namespace)
