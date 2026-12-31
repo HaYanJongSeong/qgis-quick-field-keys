@@ -31,6 +31,3 @@ class BatchFeatureReader:
             return self.layer.getFeature(fid)
         feature = self.features.get(fid)
         return QgsFeature() if feature is None else feature
-
-
-_PythonBatchFeatureReader = BatchFeatureReader

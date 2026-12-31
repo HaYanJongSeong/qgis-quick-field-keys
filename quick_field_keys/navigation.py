@@ -4,10 +4,8 @@ Navigation behavior is inspired by FeatureNavEd 1.0.8 by Irene Jaya (MIT).
 This independent implementation uses explicit editing and an isolated namespace.
 See LICENSE.FeatureNavEd for the original project's license and attribution.
 """
-from . import rust_core, rust_session, rust_view, rust_save, rust_store, rust_identity
 import json
 import os
-import sys
 from pathlib import Path
 
 from qgis.core import (
@@ -27,13 +25,28 @@ from qgis.PyQt.QtWidgets import (
     QHBoxLayout, QLabel, QPushButton, QScrollArea, QStyle, QToolButton, QVBoxLayout, QWidget,
 )
 
+from . import rust_core, rust_identity, rust_session, rust_view
+
+
+def session_state(layer_id, layer_name, source_hash, filter_text, sort_field, ascending,
+                  ids, index, selection, selected_only, selection_snapshot, zoom_mode, scale):
+    current = ids[index] if 0 <= index < len(ids) else None
+    return {
+        'layer_id': layer_id, 'layer_name': layer_name,
+        'source_hash': source_hash, 'filter': filter_text,
+        'sort_field': sort_field, 'ascending': ascending,
+        'feature_id': current, 'index': index, 'selection': selection,
+        'selected_only': selected_only,
+        'selection_snapshot': sorted(set(selection_snapshot)),
+        'zoom_mode': zoom_mode, 'scale': scale,
+    }
+
 
 class QuickFieldNavigator(QDockWidget):
     def __init__(self, plugin, project=None):
         super().__init__('Quick Field Keys - Navigator', plugin.iface.mainWindow())
         self.setObjectName('QuickFieldKeysNavigatorDock')
         self.plugin = plugin
-        self._session_module = sys.modules[__name__]
         self.iface = plugin.iface
         self.project = project or QgsProject.instance()
         self._running = True
@@ -323,6 +336,21 @@ class QuickFieldNavigator(QDockWidget):
         self.sort_field.blockSignals(False)
         self.reorder_features()
 
+    def _order_request(self, request):
+        name = self.sort_field.currentData()
+        sort = QgsExpression.quotedColumnRef(name) if name else '$id'
+        request.addOrderBy(sort, self.ascending.isChecked(), False)
+        if name:
+            request.addOrderBy('$id', True, False)
+        return request
+
+    def _apply_order(self, request, previous, empty=False):
+        ids = [] if empty else [feature.id() for feature in self.layer.getFeatures(request)]
+        selected = self.layer.selectedFeatureIds()
+        scope = (self.selection_snapshot or set()) if self.selected_only.isChecked() else None
+        self.ids, self.index = rust_view.choose(ids, scope, (previous, selected))
+        return ids
+
     def reload_features(self, *args):
         self.update_shortcuts()
         self.scope_status.setText(
@@ -339,24 +367,16 @@ class QuickFieldNavigator(QDockWidget):
             self.plugin.warn('Invalid filter expression. The previous navigation list was retained.')
             return
         previous = self.ids[self.index] if 0 <= self.index < len(self.ids) else None
-        request = QgsFeatureRequest().setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        request = self._order_request(QgsFeatureRequest().setFlags(Qgis.FeatureRequestFlag.NoGeometry))
         if expression:
             request.setFilterExpression(expression)
-        name = self.sort_field.currentData()
-        sort = QgsExpression.quotedColumnRef(name) if name else '$id'
-        request.addOrderBy(sort, self.ascending.isChecked(), False)
-        if name:
-            request.addOrderBy('$id', True, False)
         try:
-            ids = [feature.id() for feature in self.layer.getFeatures(request)]
-        except Exception as error:
+            ids = self._apply_order(request, previous)
+        except Exception as error:  # noqa: BLE001  # QGIS provider boundary
             self.plugin.warn(f'Could not load the navigation list: {error}')
             return
         self.filtered_ids = list(ids)
         self.applied_filter = expression
-        selected = self.layer.selectedFeatureIds()
-        scope = (self.selection_snapshot or set()) if self.selected_only.isChecked() else None
-        self.ids, self.index = rust_view.choose(ids, scope, (previous, selected))
         self.update_position()
         self.save_session()
 
@@ -367,15 +387,8 @@ class QuickFieldNavigator(QDockWidget):
             self.update_position()
             return
         previous = self.ids[self.index] if 0 <= self.index < len(self.ids) else None
-        request = QgsFeatureRequest().setFilterFids(self.filtered_ids)
-        name = self.sort_field.currentData()
-        request.addOrderBy(QgsExpression.quotedColumnRef(name) if name else '$id', self.ascending.isChecked(), False)
-        if name:
-            request.addOrderBy('$id', True, False)
-        ids = [feature.id() for feature in self.layer.getFeatures(request)] if self.filtered_ids else []
-        selected = self.layer.selectedFeatureIds()
-        scope = (self.selection_snapshot or set()) if self.selected_only.isChecked() else None
-        self.ids, self.index = rust_view.choose(ids, scope, (previous, selected))
+        request = self._order_request(QgsFeatureRequest().setFilterFids(self.filtered_ids))
+        self._apply_order(request, previous, empty=not self.filtered_ids)
         self.scope_status.setText(f'Scope: {len(self.selection_snapshot or set())} captured feature IDs')
         self.scope_status.setVisible(self.selected_only.isChecked())
         self.update_position()
@@ -594,12 +607,7 @@ class QuickFieldNavigator(QDockWidget):
             valid = layer is not None and layer.isValid() and not layer.readOnly()
             pending = bool(self.plugin.pending_changes) and self.plugin.pending_layer is layer
             draft = editor is not None and editor.layer is layer and editor.has_form_edits()
-            flags = int(valid) | (int(draft) << 1) | (int(pending) << 2)
-            if valid and not (draft or pending):
-                flags |= int(layer.isEditable()) << 3
-                if flags & 8:
-                    flags |= int(layer.isModified()) << 4
-            enabled = rust_save.save_enabled(flags)
+            enabled = valid and (draft or pending or (layer.isEditable() and layer.isModified()))
         except RuntimeError:
             enabled = False
         self.save_button.setEnabled(bool(enabled))
@@ -771,15 +779,13 @@ class QuickFieldNavigator(QDockWidget):
         try:
             if self.project.mapLayer(self.layer.id()) is not self.layer:
                 return
-            capture = rust_store.SessionCapture(
-                layer_id=self.layer.id(), layer_name=self.layer.name(),
-                source_hash=self.source_hash(self.layer), filter=self.applied_filter,
-                sort_field=self.sort_field.currentData(), ascending=self.ascending.isChecked(),
-                ids=self.ids, index=self.index, selection=self.layer.selectedFeatureIds(),
-                selected_only=self.selected_only.isChecked(),
-                selection_snapshot=list(self.selection_snapshot or set()),
-                zoom_mode=self.zoom_mode.currentIndex(), scale=self.scale.value())
-            serialized = rust_store.serialize(capture)
+            state = session_state(
+                self.layer.id(), self.layer.name(), self.source_hash(self.layer),
+                self.applied_filter, self.sort_field.currentData(), self.ascending.isChecked(),
+                self.ids, self.index, self.layer.selectedFeatureIds(),
+                self.selected_only.isChecked(), list(self.selection_snapshot or set()),
+                self.zoom_mode.currentIndex(), self.scale.value())
+            serialized = json.dumps(state, ensure_ascii=False)
         except RuntimeError:
             return
         QgsSettings().setValue(self._session_key, serialized)
@@ -789,22 +795,17 @@ class QuickFieldNavigator(QDockWidget):
         state = self.read_state(self._session_key)
         if not state:
             return False
-        layer = self.project.mapLayer(state.get('layer_id', ''))
-        direct = int(isinstance(layer, QgsVectorLayer))
-        if direct:
-            direct |= int(rust_identity.same_text(self.source_hash(layer), state.get('source_hash'))) << 1
-        if not rust_session.direct_layer(direct):
-            candidates = list(self.project.mapLayers().values())
-            observations = []
-            for candidate in candidates:
-                flags = int(isinstance(candidate, QgsVectorLayer))
-                if flags:
-                    flags |= int(rust_identity.same_text(candidate.name(), state.get('layer_name'))) << 2
-                    if flags & 4:
-                        flags |= int(rust_identity.same_text(self.source_hash(candidate), state.get('source_hash'))) << 1
-                observations.append(flags)
-            chosen = rust_session.layer_index(observations)
-            layer = candidates[chosen] if chosen >= 0 else None
+        layer_id = state.get('layer_id', '')
+        layer = self.project.mapLayer(layer_id) if isinstance(layer_id, str) else None
+        if not (isinstance(layer, QgsVectorLayer)
+                and rust_identity.same_text(self.source_hash(layer), state.get('source_hash'))):
+            matches = [
+                candidate for candidate in self.project.mapLayers().values()
+                if isinstance(candidate, QgsVectorLayer)
+                and rust_identity.same_text(candidate.name(), state.get('layer_name'))
+                and rust_identity.same_text(self.source_hash(candidate), state.get('source_hash'))
+            ]
+            layer = matches[0] if len(matches) == 1 else None
         if layer is None:
             return False
         previous = self._restoring
@@ -814,10 +815,9 @@ class QuickFieldNavigator(QDockWidget):
             self.layer_combo.setLayer(layer)
             self.layer_combo.blockSignals(False)
             self.change_layer(layer)
-            for combo, name in ((self.sort_field, state.get('sort_field')),):
-                combo.blockSignals(True)
-                combo.setCurrentIndex(max(0, combo.findData(name)))
-                combo.blockSignals(False)
+            self.sort_field.blockSignals(True)
+            self.sort_field.setCurrentIndex(max(0, self.sort_field.findData(state.get('sort_field'))))
+            self.sort_field.blockSignals(False)
             self.ascending.blockSignals(True)
             self.ascending.setChecked(bool(state.get('ascending', True)))
             self.ascending.blockSignals(False)
@@ -829,7 +829,7 @@ class QuickFieldNavigator(QDockWidget):
             self.selected_only.setChecked(bool(state.get('selected_only', False)))
             self.selected_only.blockSignals(False)
             snapshot = state.get('selection_snapshot', [])
-            self.selection_snapshot = {fid for fid in snapshot if rust_session.selection_candidate(isinstance(fid, int), True)} if isinstance(snapshot, list) else set()
+            self.selection_snapshot = {fid for fid in snapshot if isinstance(fid, int)} if isinstance(snapshot, list) else set()
             mode = state.get('zoom_mode', 0)
             self.zoom_mode.setCurrentIndex(rust_session.zoom_mode(mode, state.get('auto_zoom')))
             scale = state.get('scale', 1000)
@@ -852,19 +852,21 @@ class QuickFieldNavigator(QDockWidget):
         selected = getattr(self, '_restored_selection', None)
         self._restored_selection = None
         count = len(selected) if isinstance(selected, list) else -1
-        action = rust_session.open_action(count, 0 <= self.index < len(self.ids), self.zoom_mode.currentIndex())
-        if action & rust_session.OpenAction.MULTI:
-            selected = [fid for fid in selected if rust_session.selection_candidate(isinstance(fid, int), isinstance(fid, int) and self.layer.getFeature(fid).isValid())]
+        focused = 0 <= self.index < len(self.ids)
+        if count > 1:
+            zoom = focused and self.zoom_mode.currentIndex() != 3
+            selected = [fid for fid in selected
+                        if isinstance(fid, int) and self.layer.getFeature(fid).isValid()]
             self.iface.setActiveLayer(self.layer)
             self._navigating = True
             try:
                 self.layer.selectByIds(selected)
             finally:
                 self._navigating = False
-            if rust_session.open_action(count, 0 <= self.index < len(self.ids), self.zoom_mode.currentIndex()) & rust_session.OpenAction.ZOOM:
+            if zoom:
                 self.zoom_to(self.layer.getFeature(self.ids[self.index]))
             self.update_position()
-        elif action & rust_session.OpenAction.GO:
+        elif focused:
             self.go_to(self.index)
 
     def project_loaded(self, *args):

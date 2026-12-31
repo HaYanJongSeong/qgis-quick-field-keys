@@ -2,13 +2,6 @@
 
 Choose a navigation view while preserving the previous or selected feature.
 """
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True, slots=True)
-class InvalidFeatureId(ValueError):
-    def __str__(self) -> str:
-        return 'QGIS feature ID outside signed 64-bit range'
 
 
 def choose(ids, scope, focus):

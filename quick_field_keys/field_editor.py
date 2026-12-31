@@ -4,7 +4,6 @@ Edit only explicitly chosen fields for a fixed selection of features.
 The layer form configuration is never changed. Navigation applies drafts to the edit buffer.
 """
 import json
-import sys
 from pathlib import Path
 
 from qgis.core import QgsSettings
@@ -12,13 +11,14 @@ from qgis.gui import QgsGui
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
     QScrollArea, QStyle, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import rust_core, rust_drafts
-from .plugin import locked_names, writable_indices
+from .rust_core import layer_locked_names as locked_names
+from .rust_core import layer_writable_indices as writable_indices
 
 
 class FieldEditor(QDialog):
@@ -30,7 +30,6 @@ class FieldEditor(QDialog):
         if embedded:
             self.setWindowFlags(Qt.WindowType.Widget)
         self.plugin = plugin
-        self._refresh_module = sys.modules[__name__]
         self.layer = layer
         self.ids = list(layer.selectedFeatureIds())
         self.rows = {}

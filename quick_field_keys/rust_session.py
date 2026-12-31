@@ -1,38 +1,7 @@
 """SPDX-License-Identifier: GPL-3.0-or-later
 
-Restoration policies for saved navigator settings.
+Restoration helpers for saved navigator settings.
 """
-from enum import IntFlag
-
-
-
-class OpenAction(IntFlag):
-    NONE = 0
-    MULTI = 1
-    GO = 2
-    ZOOM = 4
-
-
-def open_action(count: int, focused: bool, zoom_mode: int) -> OpenAction:
-    """Use the raw selection count, before filtering stale or invalid IDs."""
-    if count > 1:
-        return OpenAction.MULTI | (OpenAction.ZOOM if focused and zoom_mode != 3 else OpenAction.NONE)
-    return OpenAction.GO if focused else OpenAction.NONE
-
-
-def selection_candidate(integer: bool, present: bool) -> bool:
-    return integer and present
-
-
-def direct_layer(flags: int) -> bool:
-    """Accept a direct ID only when it identifies the original vector source."""
-    return flags & 3 == 3
-
-
-def layer_index(observations: list[int]) -> int:
-    """Choose a unique name/source match, never an arbitrary duplicate."""
-    matches = [index for index, flags in enumerate(observations) if flags & 7 == 7]
-    return matches[0] if len(matches) == 1 else -1
 
 
 def zoom_mode(mode, legacy_auto_zoom):

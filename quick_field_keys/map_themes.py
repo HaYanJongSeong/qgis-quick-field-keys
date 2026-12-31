@@ -1,9 +1,9 @@
 """Cycle saved map themes while retaining the designated editing layer."""
 from typing import TYPE_CHECKING
-import sys
-from .rust_themes import theme_index
 
 from qgis.core import QgsMapThemeCollection
+
+from .rust_themes import theme_index
 
 if TYPE_CHECKING:
     from .navigation import QuickFieldNavigator
@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 class MapThemeSwitcher:
     def __init__(self, navigator: 'QuickFieldNavigator') -> None:
         self.navigator = navigator
-        self._theme_module = sys.modules[__name__]
         self.current_name: str | None = None
 
     def step(self, direction: int) -> None:

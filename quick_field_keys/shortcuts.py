@@ -3,7 +3,6 @@
 Plugin-only shortcut configuration; never change other QGIS bindings.
 """
 from . import rust_core
-from .rust_shortcuts import ShortcutGuard
 import json
 
 from qgis.PyQt.QtGui import QKeySequence
@@ -42,48 +41,49 @@ ACTIONS.update({
 
 
 def normalized(values):
-    with ShortcutGuard() as guard:
-        result = {}
-        for name in ACTIONS:
-            value = values.get(name, '')
-            if not isinstance(value, str):
-                raise ValueError('Invalid shortcut value / 잘못된 단축키 값')
-            sequence = QKeySequence(value)
-            if sequence.count() > 1 or (value.strip() and sequence.isEmpty()):
-                raise ValueError('Use one key combination per action / 기능마다 키 조합 하나를 지정하세요.')
-            key = sequence.toString(QKeySequence.SequenceFormat.PortableText)
-            if key:
-                combination = sequence[0]
-                if isinstance(combination, int):  # Qt5 combines key and modifier bits.
-                    modifiers = combination
-                    key_code = combination & ~int(Qt.KeyboardModifier.KeyboardModifierMask)
-                else:
-                    modifiers = combination.keyboardModifiers()
-                    key_code = int(combination.key())
-                    modifiers = modifiers.value
-                function_key = int(Qt.Key.Key_F1) <= key_code <= int(Qt.Key.Key_F35)
-                safe_modifiers = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier
-                safe_bits = int(safe_modifiers) if isinstance(combination, int) else safe_modifiers.value
-                if not rust_core.shortcut_safe(function_key, modifiers, safe_bits):
-                    raise ValueError('Use Ctrl/Alt/Meta or a function key to avoid triggering edits while typing.\n입력 중 오작동을 막으려면 Ctrl/Alt/Meta 조합 또는 기능키를 사용하세요.')
-            if key:
-                previous = guard.check(key, name)
-                if previous is not None:
-                    raise ValueError(f'Duplicate shortcut {key}: {ACTIONS[previous][0]} / {ACTIONS[name][0]}')
-            result[name] = key
-        return result
+    seen = {}
+    result = {}
+    for name in ACTIONS:
+        value = values.get(name, '')
+        if not isinstance(value, str):
+            raise ValueError('Invalid shortcut value / 잘못된 단축키 값')
+        sequence = QKeySequence(value)
+        if sequence.count() > 1 or (value.strip() and sequence.isEmpty()):
+            raise ValueError('Use one key combination per action / 기능마다 키 조합 하나를 지정하세요.')
+        key = sequence.toString(QKeySequence.SequenceFormat.PortableText)
+        if key:
+            combination = sequence[0]
+            if isinstance(combination, int):  # Qt5 combines key and modifier bits.
+                modifiers = combination
+                key_code = combination & ~int(Qt.KeyboardModifier.KeyboardModifierMask)
+            else:
+                modifiers = combination.keyboardModifiers()
+                key_code = int(combination.key())
+                modifiers = modifiers.value
+            function_key = int(Qt.Key.Key_F1) <= key_code <= int(Qt.Key.Key_F35)
+            safe_modifiers = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier
+            safe_bits = int(safe_modifiers) if isinstance(combination, int) else safe_modifiers.value
+            if not rust_core.shortcut_safe(function_key, modifiers, safe_bits):
+                raise ValueError('Use Ctrl/Alt/Meta or a function key to avoid triggering edits while typing.\n입력 중 오작동을 막으려면 Ctrl/Alt/Meta 조합 또는 기능키를 사용하세요.')
+            previous = seen.get(key)
+            seen.setdefault(key, name)
+            if previous is not None:
+                raise ValueError(f'Duplicate shortcut {key}: {ACTIONS[previous][0]} / {ACTIONS[name][0]}')
+        result[name] = key
+    return result
 
 
 def load(settings):
-    defaults = {name: default for name, (label, default) in ACTIONS.items()}
+    defaults = {name: default for name, (_, default) in ACTIONS.items()}
     try:
         saved = json.loads(settings.value('quick_field_keys/shortcuts', '{}'))
         if not isinstance(saved, dict):
-            return defaults
-        defaults.update({name: value for name, value in saved.items() if name in ACTIONS})
-        return normalized(defaults)
+            return dict(defaults)
+        merged = dict(defaults)
+        merged.update({name: value for name, value in saved.items() if name in ACTIONS})
+        return normalized(merged)
     except (TypeError, ValueError):
-        return {name: default for name, (label, default) in ACTIONS.items()}
+        return dict(defaults)
 
 
 def dialog_view(plugin):

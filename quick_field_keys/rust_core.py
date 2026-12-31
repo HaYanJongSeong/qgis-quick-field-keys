@@ -4,12 +4,10 @@ Python value logic; native dispatch remains disabled.
 """
 import json
 
-from qgis.core import QgsFields, QgsVariantUtils
+from qgis.core import QgsFields, QgsSettings, QgsVariantUtils
 
 _ORIGIN_PROVIDER = QgsFields.FieldOrigin.OriginProvider
 _ORIGIN_EDIT = QgsFields.FieldOrigin.OriginEdit
-
-
 
 
 def navigation_step(index, direction, count):
@@ -35,18 +33,10 @@ def history_compatible(previous, context, before):
 
 
 def same_value(left, right):
-    return _python_same_value(left, right)
-
-
-def _python_same_value(left, right):
     return (QgsVariantUtils.isNull(left) and QgsVariantUtils.isNull(right)) or left == right
 
 
 def writable_indices(fields, primary):
-    return _python_writable_indices(fields, primary)
-
-
-def _python_writable_indices(fields, primary):
     primary = set(primary)
     return [i for i in range(len(fields))
             if fields.fieldOrigin(i) in (_ORIGIN_PROVIDER, _ORIGIN_EDIT)
@@ -55,12 +45,22 @@ def _python_writable_indices(fields, primary):
 
 
 def locked_names(raw):
-    return _python_locked_names(raw)
-
-
-def _python_locked_names(raw):
     try:
         names = json.loads(raw)
-        return set(name for name in names if isinstance(name, str)) if isinstance(names, list) else set()
+        return {name for name in names if isinstance(name, str)} if isinstance(names, list) else set()
     except (TypeError, ValueError):
         return set()
+
+
+def layer_writable_indices(layer):
+    fields = layer.fields()
+    primary = set(layer.dataProvider().pkAttributeIndexes())
+    return writable_indices(fields, primary)
+
+
+def layer_locked_names(layer):
+    try:
+        raw = QgsSettings().value(f'quick_field_keys/locked_fields/{layer.id()}', '[]')
+    except (TypeError, ValueError):
+        return set()
+    return locked_names(raw)

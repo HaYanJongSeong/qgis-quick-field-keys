@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 
 from qgis.core import QgsProject, QgsSettings, QgsVariantUtils, QgsVectorLayer
-from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 try:
     from qgis.PyQt.QtGui import QAction, QShortcut
@@ -13,8 +12,10 @@ from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QVBoxLayout,
 )
-from . import rust_core, rust_presets, rust_edits, shortcuts as shortcut_config
+from . import rust_core, shortcuts as shortcut_config
 from .bulk_reads import BatchFeatureReader
+from .rust_core import layer_locked_names as locked_names
+from .rust_core import layer_writable_indices as writable_indices
 
 
 SETTING = 'quick_field_keys/presets'
@@ -23,28 +24,15 @@ KEYS = tuple(str(n) for n in range(1, 10))
 
 
 def converted_value(field, text, use_null):
-    if rust_edits.null_mode(use_null) is rust_edits.Decision.USE_NULL:
+    if use_null:
         return None
     result = field.convertCompatible(text)
     # Accept both the historical tuple and the QGIS 4 converted-value result.
-    legacy = isinstance(result, tuple)
-    if rust_edits.conversion(legacy, bool(result[0]) if legacy else False) is rust_edits.Decision.REJECT_CONVERSION:
-        raise ValueError('The value is incompatible with the field type.')
-    return result[1] if legacy else result
-
-
-def writable_indices(layer):
-    fields = layer.fields()
-    primary = set(layer.dataProvider().pkAttributeIndexes())
-    return rust_core.writable_indices(fields, primary)
-
-
-def locked_names(layer):
-    try:
-        raw = QgsSettings().value(f'quick_field_keys/locked_fields/{layer.id()}', '[]')
-    except (TypeError, ValueError):
-        return set()
-    return rust_core.locked_names(raw)
+    if isinstance(result, tuple):
+        if not result[0]:
+            raise ValueError('The value is incompatible with the field type.')
+        return result[1]
+    return result
 
 
 def usable_vector(layer):
@@ -166,6 +154,23 @@ class QuickFieldKeys:
         own = list(self.actions)
         if self.dock_widget is not None:
             own.extend(self.dock_widget.shortcuts)
+        occupied = self._occupied_shortcuts(own)
+        for key in result.values():
+            if key and key in occupied:
+                raise ValueError(f'Shortcut conflict / 단축키 충돌: {key} ({occupied[key]})')
+        previous = dict(self.shortcut_map)
+        try:
+            self._bind_preset_shortcuts(result, strict=True)
+        except Exception:
+            self._bind_preset_shortcuts(previous, strict=False)
+            raise
+        self.shortcut_map = result
+        QgsSettings().setValue('quick_field_keys/shortcuts', json.dumps(result))
+        self._refresh_preset_labels(result)
+        if self.dock_widget is not None:
+            self.dock_widget.update_bindings()
+
+    def _occupied_shortcuts(self, own):
         occupied = {}
         for action in self.iface.mainWindow().findChildren(QAction):
             if action not in own:
@@ -178,35 +183,21 @@ class QuickFieldKeys:
                 key = shortcut.key().toString(QKeySequence.SequenceFormat.PortableText)
                 if key:
                     occupied[key] = shortcut.objectName() or 'another QGIS shortcut'
-        for name, key in result.items():
-            if key and key in occupied:
-                raise ValueError(f'Shortcut conflict / 단축키 충돌: {key} ({occupied[key]})')
-        previous = dict(self.shortcut_map)
-        try:
-            for key, action in self.preset_actions.items():
-                self.iface.unregisterMainWindowAction(action)
-                binding = result[f'preset_{key}']
-                if binding:
-                    if self.iface.registerMainWindowAction(action, binding) is False:
-                        raise ValueError(f'Could not register shortcut / 단축키 등록 실패: {binding}')
-                else:
-                    action.setShortcut(QKeySequence())
-        except Exception:
-            for key, action in self.preset_actions.items():
-                self.iface.unregisterMainWindowAction(action)
-                binding = previous[f'preset_{key}']
-                if binding:
-                    self.iface.registerMainWindowAction(action, binding)
-                else:
-                    action.setShortcut(QKeySequence())
-            raise
-        self.shortcut_map = result
-        QgsSettings().setValue('quick_field_keys/shortcuts', json.dumps(result))
+        return occupied
+
+    def _bind_preset_shortcuts(self, bindings, strict):
         for key, action in self.preset_actions.items():
-            binding = result[f'preset_{key}']
+            self.iface.unregisterMainWindowAction(action)
+            binding = bindings[f'preset_{key}']
+            if not binding:
+                action.setShortcut(QKeySequence())
+            elif self.iface.registerMainWindowAction(action, binding) is False and strict:
+                raise ValueError(f'Could not register shortcut / 단축키 등록 실패: {binding}')
+
+    def _refresh_preset_labels(self, bindings):
+        for key, action in self.preset_actions.items():
+            binding = bindings[f'preset_{key}']
             action.setText(f'Quick Field Keys: preset {key} ({binding or "unassigned"})')
-        if self.dock_widget is not None:
-            self.dock_widget.update_bindings()
 
     def open_field_editor(self, checked=False, show=True):
         layer = self.active_vector()
@@ -361,10 +352,14 @@ class QuickFieldKeys:
             self.warn(f'Values reverted, but map focus or flash failed: {error}')
 
     def apply_changes(self, layer, changes, title, record_history=True):
-        if rust_edits.target(layer) is not rust_edits.Decision.PROCEED:
+        try:
+            usable = isinstance(layer, QgsVectorLayer) and layer.isValid() and not layer.readOnly()
+        except RuntimeError:
+            usable = False
+        if not usable:
             self.warn('The target layer is unavailable or read-only.')
             return False
-        if rust_edits.check(rust_edits.Phase.CHANGES, len(changes)) is rust_edits.Decision.EMPTY:
+        if not changes:
             self.warn('No changed fields to apply.')
             return False
         allowed = writable_indices(layer)
@@ -373,10 +368,10 @@ class QuickFieldKeys:
         reader = BatchFeatureReader(layer, changes)
         try:
             for (fid, name), value in changes.items():
-                if rust_edits.lock(name in locks) is rust_edits.Decision.LOCKED:
+                if name in locks:
                     raise ValueError(f'Field "{name}" is locked. Unlock it before applying or undoing changes.')
                 index = layer.fields().indexFromName(name)
-                if rust_edits.field_access(index in allowed, index in allowed and reader.get(fid).isValid()) is rust_edits.Decision.INVALID_TARGET:
+                if index not in allowed or not reader.get(fid).isValid():
                     raise ValueError('A target feature or writable field no longer exists.')
                 value = converted_value(layer.fields()[index], value, QgsVariantUtils.isNull(value))
                 converted.append((fid, index, value))
@@ -399,9 +394,13 @@ class QuickFieldKeys:
             reader.refresh()
             for fid, index, value in converted:
                 actual = reader.get(fid).attribute(index)
-                if rust_edits.verification(value, actual) is rust_edits.Decision.VERIFY_FAILED:
+                if QgsVariantUtils.isNull(value):
+                    verified = QgsVariantUtils.isNull(actual)
+                else:
+                    verified = not (actual != value)
+                if not verified:
                     raise RuntimeError('Value verification failed. This operation was reverted.')
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # QGIS edit-command boundary
             layer.destroyEditCommand()
             self.warn(str(error))
             return False
@@ -605,18 +604,19 @@ class QuickFieldKeys:
             self.warn('Another layer is active and has selected features. Clear that selection or activate the preset target layer. Nothing was changed.')
             return
         ids = layer.selectedFeatureIds()
-        if rust_presets.check(rust_presets.Phase.SELECTION, len(ids)) is rust_presets.Decision.NO_SELECTION:
+        if not ids:
             self.warn('No features selected in the target layer. Nothing was changed.')
             return
-        if rust_presets.configuration(preset) is rust_presets.Decision.CONFIGURE:
+        if not preset.get('field'):
             self.warn(f'Configure a field and value for Alt+{key} first.')
             self.configure()
             return
-        index = layer.fields().indexFromName(preset['field'])
-        if rust_presets.lock(preset['field'] in locked_names(layer)) is rust_presets.Decision.LOCKED:
-            self.warn(f'Field "{preset["field"]}" is locked. No values were changed or staged.')
+        field_name = preset['field']
+        index = layer.fields().indexFromName(field_name)
+        if field_name in locked_names(layer):
+            self.warn(f'Field "{field_name}" is locked. No values were changed or staged.')
             return
-        if rust_presets.field_access(index >= 0, index >= 0 and index in writable_indices(layer)) is rust_presets.Decision.UNWRITABLE:
+        if index < 0 or index not in writable_indices(layer):
             self.warn('The configured field is missing or not writable. Check the preset.')
             return
         try:
@@ -624,9 +624,9 @@ class QuickFieldKeys:
         except (ValueError, TypeError, OverflowError) as error:
             self.warn(str(error))
             return
-        changes = {(fid, preset['field']): value for fid in ids}
+        changes = {(fid, field_name): value for fid in ids}
         if self.immediate:
-            self.apply_changes(layer, changes, f'Preset {key}: set {preset["field"]}')
+            self.apply_changes(layer, changes, f'Preset {key}: set {field_name}')
         else:
             if self.pending_layer is not None and self.pending_layer is not layer:
                 self.warn('Apply or discard pending values before staging values for another layer.')
