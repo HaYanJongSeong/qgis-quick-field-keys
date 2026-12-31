@@ -13,11 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 core = import_module('quick_field_keys.plugin')
 navigation = import_module('quick_field_keys.navigation')
 editing = import_module('quick_field_keys.field_editor')
+rust_core = import_module('quick_field_keys.rust_core')
 
 MemorySettings.reset({'quick_field_keys/immediate': False})
 
 
-for module in (core, navigation, editing):
+for module in (core, navigation, editing, rust_core):
     module.QgsSettings = MemorySettings
 project = QgsProject.instance()
 layer = QgsVectorLayer('Point?field=status:string', 'Python lifecycle fixture', 'memory')

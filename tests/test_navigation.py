@@ -34,6 +34,7 @@ from importlib import import_module
 core = import_module(package_name + '.plugin')
 navigation = import_module(package_name + '.navigation')
 editing = import_module(package_name + '.field_editor')
+rust_core = import_module(package_name + '.rust_core')
 
 screenshot_path = globals().get('screenshot_path')
 chooser_screenshot_path = globals().get('chooser_screenshot_path')
@@ -46,6 +47,7 @@ MemorySettings.reset()
 core.QgsSettings = MemorySettings
 navigation.QgsSettings = MemorySettings
 editing.QgsSettings = MemorySettings
+rust_core.QgsSettings = MemorySettings
 
 
 layer = QgsVectorLayer('Point?crs=EPSG:4326&field=status:string&field=rank:integer', 'Isolated navigation', 'memory')

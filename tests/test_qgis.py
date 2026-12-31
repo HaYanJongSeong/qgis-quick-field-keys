@@ -19,8 +19,10 @@ package = importlib.util.module_from_spec(spec)
 sys.modules[package_name] = package
 spec.loader.exec_module(package)
 module = import_module(package_name + '.plugin')
+rust_core = import_module(package_name + '.rust_core')
 MemorySettings.reset()
 module.QgsSettings = MemorySettings
+rust_core.QgsSettings = MemorySettings
 
 
 layer = QgsVectorLayer('Point?crs=EPSG:4326', 'Plugin memory test', 'memory')

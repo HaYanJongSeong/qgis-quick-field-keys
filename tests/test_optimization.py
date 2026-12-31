@@ -34,6 +34,7 @@ spec.loader.exec_module(package)
 core = import_module(package_name + '.plugin')
 navigation = import_module(package_name + '.navigation')
 editing = import_module(package_name + '.field_editor')
+rust_core = import_module(package_name + '.rust_core')
 
 MemorySettings.reset()
 
@@ -549,14 +550,15 @@ class OptimizationTests(unittest.TestCase):
                          ['original'] * 5)
 
 
-original_settings = (core.QgsSettings, navigation.QgsSettings, editing.QgsSettings)
+original_settings = (core.QgsSettings, navigation.QgsSettings, editing.QgsSettings, rust_core.QgsSettings)
 core.QgsSettings = MemorySettings
 navigation.QgsSettings = MemorySettings
 editing.QgsSettings = MemorySettings
+rust_core.QgsSettings = MemorySettings
 try:
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(OptimizationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
 finally:
-    core.QgsSettings, navigation.QgsSettings, editing.QgsSettings = original_settings
+    core.QgsSettings, navigation.QgsSettings, editing.QgsSettings, rust_core.QgsSettings = original_settings
 assert result.wasSuccessful(), 'Optimization regression tests failed'
 print('PASS: lazy feature reads, conflicting-history fallback, virtual-field sorting preserved, per-build row lookups and edit guards; applied-value synchronization preserves captured drafts, staging and failure guards', flush=True)
