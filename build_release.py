@@ -44,9 +44,7 @@ def build(output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     archive = output / f'quick_field_keys_{general["version"]}.zip'
-    # Never overwrite an existing release archive.
-    # Fixed entry timestamps keep the bytes stable for a given source tree, so a rebuild can be
-    # compared with a release record.
+    # Never overwrite; fixed timestamps keep rebuild bytes comparable with a release record.
     with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=9) as zipped:
         for archive_name, source in files.items():
             info = ZipInfo(archive_name, STAMP)

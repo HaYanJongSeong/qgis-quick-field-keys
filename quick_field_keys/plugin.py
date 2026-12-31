@@ -365,7 +365,7 @@ class QuickFieldKeys:
         else:
             self.applied_history.append({'layer': layer, 'layer_id': layer.id(), 'targets': targets,
                                          'before': before, 'after': after})
-            # ponytail: retain 200 in-session feature groups; no saved-file or cross-session Undo.
+            # Keep the latest 200 in-session feature groups; no saved-file or cross-session Undo.
             del self.applied_history[:-200]
 
     def reveal_undone(self, layer, targets):
@@ -605,9 +605,8 @@ class QuickFieldKeys:
         dialog.exec()
 
     def active_layer_blocks(self, target):
-        # Presets can target a layer other than the active one. If the active layer also
-        # has selected features, stop instead of silently editing the other layer: the
-        # user likely expects the shortcut to affect the selected layer they see.
+        # Stop when another active layer has selected features: the user likely expects
+        # the shortcut to edit what they see, not a different preset target layer.
         try:
             active = self.iface.activeLayer()
         except (AttributeError, RuntimeError):

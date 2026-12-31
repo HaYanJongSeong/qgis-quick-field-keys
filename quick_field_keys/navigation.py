@@ -494,7 +494,7 @@ class QuickFieldNavigator(QDockWidget):
         layer = active if isinstance(active, QgsVectorLayer) else self.layer
         self.view_history.append((layer.id(), list(layer.selectedFeatureIds()),
                                   QgsRectangle(canvas.extent()), canvas.mapSettings().destinationCrs()))
-        # ponytail: keep the last 100 in-session views; no project-wide history storage.
+        # Keep the last 100 in-session views; no project-wide history storage.
         del self.view_history[:-100]
         self.back_button.setEnabled(True)
 
