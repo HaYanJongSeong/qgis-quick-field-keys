@@ -34,6 +34,10 @@ iface = SimpleNamespace(activeLayer=lambda: active[0], messageBar=lambda: bar,
                         mapCanvas=lambda: canvas)
 plugin_module = import_module('quick_field_keys.plugin')
 plugin = plugin_module.QuickFieldKeys(iface)
+assert plugin._sanitize_preset('bad', {'field': 1}) is None
+assert plugin._sanitize_preset('bad', {'null': 'yes'}) is None
+assert plugin._sanitize_preset('ok', {'value': None, 'field': 'status'}) == {'value': '', 'field': 'status'}
+assert plugin._sanitize_preset('bad', 'not a dict') is None
 plugin.immediate = False
 plugin.presets = {'1': {'field': 'status', 'null': True},
                   '2': {'field': 'status', 'value': 'second'}}

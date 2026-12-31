@@ -64,9 +64,46 @@ class QuickFieldKeys:
     def load_presets(self):
         try:
             data = json.loads(QgsSettings().value(SETTING, '{}'))
-            return data if isinstance(data, dict) else {}
         except (TypeError, ValueError):
             return {}
+        if not isinstance(data, dict):
+            return {}
+        presets = {}
+        for key, preset in data.items():
+            clean = self._sanitize_preset(key, preset)
+            if clean is not None:
+                presets[key] = clean
+        return presets
+
+    def _warn_invalid_preset(self, key, detail):
+        try:
+            self.warn(f'Ignoring invalid saved preset {key}: {detail}.')
+        except (AttributeError, RuntimeError, TypeError):
+            pass
+
+    def _sanitize_preset(self, key, preset):
+        if not isinstance(preset, dict):
+            self._warn_invalid_preset(key, 'not an object')
+            return None
+        clean = {}
+        for name in ('layer', 'field', 'value'):
+            if name not in preset:
+                continue
+            value = preset[name]
+            if name == 'value' and value is None:
+                clean[name] = ''
+                continue
+            if not isinstance(value, str):
+                self._warn_invalid_preset(key, f'{name} is not a string')
+                return None
+            clean[name] = value
+        if 'null' in preset:
+            null = preset['null']
+            if not isinstance(null, bool):
+                self._warn_invalid_preset(key, 'null is not a boolean')
+                return None
+            clean['null'] = null
+        return clean
 
     def initGui(self):
         for key in KEYS:
@@ -483,12 +520,8 @@ class QuickFieldKeys:
         layers = self.project_vector_layers()
         controls = {}
         for key in KEYS:
-            preset = self.presets.get(key, {})
-            if not isinstance(preset, dict):
-                preset = {}
+            preset = self._sanitize_preset(key, self.presets.get(key, {})) or {}
             saved_layer = preset.get('layer', '')
-            if not isinstance(saved_layer, str):
-                saved_layer = ''
             layer_combo = QComboBox()
             layer_combo.setObjectName(f'preset_{key}_layer')
             layer_combo.setToolTip('Preset target layer — "(지정 레이어)" uses the navigator\'s designated layer. Other entries are project vector layers.\n프리셋 대상 레이어 — "(지정 레이어)"는 탐색 패널에서 지정한 레이어를 사용합니다. 다른 항목은 프로젝트의 벡터 레이어입니다.')
@@ -503,8 +536,6 @@ class QuickFieldKeys:
             combo.setToolTip('Preset column — Writable columns of the selected preset target layer.\n프리셋 컬럼 — 선택한 프리셋 대상 레이어의 쓰기 가능한 컬럼입니다.')
             target_layer = layer if not saved_layer else project.mapLayer(saved_layer)
             saved_field = preset.get('field', '')
-            if not isinstance(saved_field, str):
-                saved_field = ''
             self.populate_preset_fields(combo, target_layer, saved_field)
 
             def reload_fields(index, layer_combo=layer_combo, combo=combo):
@@ -513,13 +544,13 @@ class QuickFieldKeys:
                 self.populate_preset_fields(combo, selected_layer, combo.currentData())
 
             layer_combo.currentIndexChanged.connect(reload_fields)
-            text = QLineEdit(str(preset.get('value', '')))
+            text = QLineEdit(preset.get('value', ''))
             text.setObjectName(f'preset_{key}_value')
             text.setPlaceholderText('Value')
             null = QCheckBox('Set NULL')
             null.setObjectName(f'preset_{key}_null')
             null.setToolTip('Set NULL — Assign NULL instead of the entered text.\nNULL 지정 — 입력한 값 대신 NULL을 적용합니다.')
-            null.setChecked(bool(preset.get('null', False)))
+            null.setChecked(preset.get('null', False))
             text.setEnabled(not null.isChecked())
             null.toggled.connect(text.setDisabled)
             row = QHBoxLayout()
@@ -585,12 +616,11 @@ class QuickFieldKeys:
             return False
 
     def apply(self, key):
-        preset = self.presets.get(key, {})
-        if not isinstance(preset, dict):
-            preset = {}
+        preset = self._sanitize_preset(key, self.presets.get(key, {}))
+        if preset is None:
+            self.warn(f'The saved preset for Alt+{key} is invalid. Nothing was changed.')
+            return
         layer_id = preset.get('layer', '')
-        if not isinstance(layer_id, str):
-            layer_id = ''
         if layer_id:
             layer = self.project().mapLayer(layer_id)
             if not usable_vector(layer):

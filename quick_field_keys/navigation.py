@@ -761,6 +761,87 @@ class QuickFieldNavigator(QDockWidget):
         except (TypeError, ValueError):
             return {}
 
+    def _warn_state(self, key):
+        self.plugin.warn(f'Ignoring invalid saved navigator setting: {key}.')
+
+    def _validated_state(self, state):
+        problems = []
+
+        def get_string(key, default=''):
+            value = state.get(key, default)
+            if isinstance(value, str):
+                return value
+            problems.append(key)
+            return default
+
+        def get_bool(key, default):
+            value = state.get(key, default)
+            if isinstance(value, bool):
+                return value
+            problems.append(key)
+            return default
+
+        def get_int(key, default, optional=False):
+            value = state.get(key)
+            if value is None and optional:
+                return None
+            if isinstance(value, int) and not isinstance(value, bool):
+                return value
+            if key not in state:
+                return default
+            problems.append(key)
+            return default
+
+        def get_optional_string(key):
+            value = state.get(key)
+            if value is None or isinstance(value, str):
+                return value
+            problems.append(key)
+            return None
+
+        def get_list(key):
+            value = state.get(key, [])
+            if isinstance(value, list):
+                return value
+            problems.append(key)
+            return []
+
+        raw_selection = get_list('selection')
+        selection = [fid for fid in raw_selection if isinstance(fid, int)]
+        if len(selection) != len(raw_selection):
+            problems.append('selection')
+        raw_snapshot = get_list('selection_snapshot')
+        snapshot = [fid for fid in raw_snapshot if isinstance(fid, int)]
+        if len(snapshot) != len(raw_snapshot):
+            problems.append('selection_snapshot')
+        scale = state.get('scale', 1000)
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)):
+            problems.append('scale')
+            scale = 1000
+        auto_zoom = state.get('auto_zoom')
+        if auto_zoom is not None and not isinstance(auto_zoom, bool):
+            problems.append('auto_zoom')
+            auto_zoom = None
+        validated = {
+            'layer_id': get_string('layer_id'),
+            'layer_name': get_string('layer_name'),
+            'source_hash': get_string('source_hash'),
+            'filter': get_string('filter'),
+            'sort_field': get_optional_string('sort_field'),
+            'ascending': get_bool('ascending', True),
+            'selected_only': get_bool('selected_only', False),
+            'selection_snapshot': snapshot,
+            'selection': selection,
+            'feature_id': get_int('feature_id', None, optional=True),
+            'index': get_int('index', -1),
+            'zoom_mode': get_int('zoom_mode', 0),
+            'scale': scale,
+            'auto_zoom': auto_zoom,
+        }
+        for key in dict.fromkeys(problems):
+            self._warn_state(key)
+        return validated
+
     def session_key(self):
         path = self.project.absoluteFilePath() or self.project.fileName()
         identity = os.path.normcase(os.path.abspath(path)) if path else ''
@@ -795,15 +876,15 @@ class QuickFieldNavigator(QDockWidget):
         state = self.read_state(self._session_key)
         if not state:
             return False
-        layer_id = state.get('layer_id', '')
-        layer = self.project.mapLayer(layer_id) if isinstance(layer_id, str) else None
+        state = self._validated_state(state)
+        layer = self.project.mapLayer(state['layer_id'])
         if not (isinstance(layer, QgsVectorLayer)
-                and rust_identity.same_text(self.source_hash(layer), state.get('source_hash'))):
+                and rust_identity.same_text(self.source_hash(layer), state['source_hash'])):
             matches = [
                 candidate for candidate in self.project.mapLayers().values()
                 if isinstance(candidate, QgsVectorLayer)
-                and rust_identity.same_text(candidate.name(), state.get('layer_name'))
-                and rust_identity.same_text(self.source_hash(candidate), state.get('source_hash'))
+                and rust_identity.same_text(candidate.name(), state['layer_name'])
+                and rust_identity.same_text(self.source_hash(candidate), state['source_hash'])
             ]
             layer = matches[0] if len(matches) == 1 else None
         if layer is None:
@@ -816,30 +897,27 @@ class QuickFieldNavigator(QDockWidget):
             self.layer_combo.blockSignals(False)
             self.change_layer(layer)
             self.sort_field.blockSignals(True)
-            self.sort_field.setCurrentIndex(max(0, self.sort_field.findData(state.get('sort_field'))))
+            self.sort_field.setCurrentIndex(max(0, self.sort_field.findData(state['sort_field'])))
             self.sort_field.blockSignals(False)
             self.ascending.blockSignals(True)
-            self.ascending.setChecked(bool(state.get('ascending', True)))
+            self.ascending.setChecked(state['ascending'])
             self.ascending.blockSignals(False)
-            expression = state.get('filter', '')
-            if not isinstance(expression, str) or QgsExpression(expression).hasParserError():
+            expression = state['filter']
+            if QgsExpression(expression).hasParserError():
                 expression = ''
             self.filter_expression.setExpression(expression)
             self.selected_only.blockSignals(True)
-            self.selected_only.setChecked(bool(state.get('selected_only', False)))
+            self.selected_only.setChecked(state['selected_only'])
             self.selected_only.blockSignals(False)
-            snapshot = state.get('selection_snapshot', [])
-            self.selection_snapshot = {fid for fid in snapshot if isinstance(fid, int)} if isinstance(snapshot, list) else set()
-            mode = state.get('zoom_mode', 0)
-            self.zoom_mode.setCurrentIndex(rust_session.zoom_mode(mode, state.get('auto_zoom')))
-            scale = state.get('scale', 1000)
-            self.scale.setValue(rust_session.scale(scale))
+            self.selection_snapshot = set(state['selection_snapshot'])
+            self.zoom_mode.setCurrentIndex(
+                rust_session.zoom_mode(state['zoom_mode'], state['auto_zoom']))
+            self.scale.setValue(rust_session.scale(state['scale']))
             self.reload_features()
-            fid = state.get('feature_id')
-            index = state.get('index', -1)
-            self.index = rust_session.restore_index(self.ids, (fid, index))
+            self.index = rust_session.restore_index(
+                self.ids, (state['feature_id'], state['index']))
             self.update_position()
-            self._restored_selection = state.get('selection', [])
+            self._restored_selection = state['selection']
             return True
         finally:
             self._restoring = previous
