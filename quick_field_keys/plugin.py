@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from qgis.core import QgsProject, QgsSettings, QgsVariantUtils, QgsVectorLayer
+from qgis.core import QgsProject, QgsSettings, QgsVariantUtils
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 
 try:
@@ -26,6 +26,7 @@ from . import shortcuts as shortcut_config
 from .bulk_reads import BatchFeatureReader
 from .rust_core import layer_locked_names as locked_names
 from .rust_core import layer_writable_indices as writable_indices
+from .rust_core import usable_vector, writable_vector
 
 SETTING = 'quick_field_keys/presets'
 MENU = 'Quick Field Keys'
@@ -42,13 +43,6 @@ def converted_value(field, text, use_null):
             raise ValueError('The value is incompatible with the field type.')
         return result[1]
     return result
-
-
-def usable_vector(layer):
-    try:
-        return isinstance(layer, QgsVectorLayer) and layer.isValid()
-    except RuntimeError:
-        return False
 
 
 class QuickFieldKeys:
@@ -84,15 +78,9 @@ class QuickFieldKeys:
                 presets[key] = clean
         return presets
 
-    def _warn_invalid_preset(self, key, detail):
-        try:
-            self.warn(f'Ignoring invalid saved preset {key}: {detail}.')
-        except (AttributeError, RuntimeError, TypeError):
-            pass
-
     def _sanitize_preset(self, key, preset):
         if not isinstance(preset, dict):
-            self._warn_invalid_preset(key, 'not an object')
+            self.warn(f'Ignoring invalid saved preset {key}: not an object.')
             return None
         clean = {}
         for name in ('layer', 'field', 'value'):
@@ -103,13 +91,13 @@ class QuickFieldKeys:
                 clean[name] = ''
                 continue
             if not isinstance(value, str):
-                self._warn_invalid_preset(key, f'{name} is not a string')
+                self.warn(f'Ignoring invalid saved preset {key}: {name} is not a string.')
                 return None
             clean[name] = value
         if 'null' in preset:
             null = preset['null']
             if not isinstance(null, bool):
-                self._warn_invalid_preset(key, 'null is not a boolean')
+                self.warn(f'Ignoring invalid saved preset {key}: null is not a boolean.')
                 return None
             clean['null'] = null
         return clean
@@ -328,7 +316,7 @@ class QuickFieldKeys:
                 feature = target_layer.getFeature(fid)
                 if not feature.isValid() or target_layer.fields().indexFromName(name) < 0:
                     raise ValueError('An edited feature or field was removed. Nothing was reverted.')
-                if not self.same_value(feature[name], expected):
+                if not rust_core.same_value(feature[name], expected):
                     raise ValueError('An edited value changed outside this history. Nothing was reverted; other edits are protected.')
         except (RuntimeError, ValueError) as error:
             self.warn(str(error))
@@ -338,10 +326,6 @@ class QuickFieldKeys:
         self.applied_history.pop()
         self.reveal_undone(target_layer, entry['targets'])
         return True
-
-    @staticmethod
-    def same_value(left, right):
-        return rust_core.same_value(left, right)
 
     def track_history_layer(self, layer):
         key = layer.id()
@@ -397,17 +381,10 @@ class QuickFieldKeys:
         except Exception as error:  # noqa: BLE001  # QGIS canvas boundary
             self.warn(f'Values reverted, but map focus or flash failed: {error}')
 
-    def apply_changes(self, layer, changes, title, record_history=True):
-        try:
-            usable = isinstance(layer, QgsVectorLayer) and layer.isValid() and not layer.readOnly()
-        except RuntimeError:
-            usable = False
-        if not usable:
-            self.warn('The target layer is unavailable or read-only.')
-            return False
+    def _prepare_changes(self, layer, changes):
         if not changes:
             self.warn('No changed fields to apply.')
-            return False
+            return None
         allowed = writable_indices(layer)
         locks = locked_names(layer)
         converted = []
@@ -423,14 +400,10 @@ class QuickFieldKeys:
                 converted.append((fid, index, value))
         except (ValueError, TypeError, OverflowError) as error:
             self.warn(str(error))
-            return False
-        if not layer.isEditable() and not layer.startEditing():
-            self.warn('Could not start editing the layer.')
-            return False
-        self.track_history_layer(layer)
-        reader.refresh()
-        before = {(fid, layer.fields()[index].name()): reader.get(fid).attribute(index)
-                  for fid, index, value in converted}
+            return None
+        return converted, reader
+
+    def _commit_converted(self, layer, converted, reader, title):
         self._writing = True
         try:
             layer.beginEditCommand(title)
@@ -453,6 +426,25 @@ class QuickFieldKeys:
         finally:
             self._writing = False
         layer.endEditCommand()
+        return True
+
+    def apply_changes(self, layer, changes, title, record_history=True):
+        if not writable_vector(layer):
+            self.warn('The target layer is unavailable or read-only.')
+            return False
+        prepared = self._prepare_changes(layer, changes)
+        if prepared is None:
+            return False
+        converted, reader = prepared
+        if not layer.isEditable() and not layer.startEditing():
+            self.warn('Could not start editing the layer.')
+            return False
+        self.track_history_layer(layer)
+        reader.refresh()
+        before = {(fid, layer.fields()[index].name()): reader.get(fid).attribute(index)
+                  for fid, index, _value in converted}
+        if not self._commit_converted(layer, converted, reader, title):
+            return False
         after = {(fid, layer.fields()[index].name()): value for fid, index, value in converted}
         if record_history:
             self.remember_feature_edit(layer, before, after)
@@ -480,6 +472,9 @@ class QuickFieldKeys:
             except RuntimeError:
                 pass
         return QgsProject.instance()
+
+    def preset_target(self, layer_id, designated):
+        return designated if not layer_id else self.project().mapLayer(layer_id)
 
     def project_vector_layers(self):
         project = self.project()
@@ -522,11 +517,10 @@ class QuickFieldKeys:
         layout.addWidget(note)
         form = QFormLayout()
         layout.addLayout(form)
-        project = self.project()
         layers = self.project_vector_layers()
         controls = {}
         for key in KEYS:
-            preset = self._sanitize_preset(key, self.presets.get(key, {})) or {}
+            preset = self.presets.get(key, {})
             saved_layer = preset.get('layer', '')
             layer_combo = QComboBox()
             layer_combo.setObjectName(f'preset_{key}_layer')
@@ -540,13 +534,13 @@ class QuickFieldKeys:
             combo = QComboBox()
             combo.setObjectName(f'preset_{key}_field')
             combo.setToolTip('Preset column — Writable columns of the selected preset target layer.\n프리셋 컬럼 — 선택한 프리셋 대상 레이어의 쓰기 가능한 컬럼입니다.')
-            target_layer = layer if not saved_layer else project.mapLayer(saved_layer)
+            target_layer = self.preset_target(saved_layer, layer)
             saved_field = preset.get('field', '')
             self.populate_preset_fields(combo, target_layer, saved_field)
 
             def reload_fields(index, layer_combo=layer_combo, combo=combo):
                 layer_id = layer_combo.currentData() or ''
-                selected_layer = layer if not layer_id else project.mapLayer(layer_id)
+                selected_layer = self.preset_target(layer_id, layer)
                 self.populate_preset_fields(combo, selected_layer, combo.currentData())
 
             layer_combo.currentIndexChanged.connect(reload_fields)
@@ -578,7 +572,6 @@ class QuickFieldKeys:
         if layer is None:
             return
         dialog, controls, buttons = self.preset_dialog(layer)
-        project = self.project()
         buttons.rejected.connect(dialog.reject)
 
         def save():
@@ -586,7 +579,7 @@ class QuickFieldKeys:
             try:
                 for key, (layer_combo, combo, text, null) in controls.items():
                     layer_id = layer_combo.currentData() or ''
-                    target = layer if not layer_id else project.mapLayer(layer_id)
+                    target = self.preset_target(layer_id, layer)
                     name = combo.currentData()
                     if name:
                         if not usable_vector(target):
@@ -599,8 +592,13 @@ class QuickFieldKeys:
             except (ValueError, TypeError, OverflowError) as error:
                 self.warn(str(error))
                 return
-            QgsSettings().setValue(SETTING, json.dumps(presets, ensure_ascii=False))
-            self.presets = presets
+            clean_presets = {}
+            for key, preset in presets.items():
+                clean = self._sanitize_preset(key, preset)
+                if clean is not None:
+                    clean_presets[key] = clean
+            QgsSettings().setValue(SETTING, json.dumps(clean_presets, ensure_ascii=False))
+            self.presets = clean_presets
             dialog.accept()
 
         buttons.accepted.connect(save)
@@ -622,13 +620,10 @@ class QuickFieldKeys:
             return False
 
     def apply(self, key):
-        preset = self._sanitize_preset(key, self.presets.get(key, {}))
-        if preset is None:
-            self.warn(f'The saved preset for Alt+{key} is invalid. Nothing was changed.')
-            return
+        preset = self.presets.get(key, {})
         layer_id = preset.get('layer', '')
         if layer_id:
-            layer = self.project().mapLayer(layer_id)
+            layer = self.preset_target(layer_id, None)
             if not usable_vector(layer):
                 self.warn('The preset target layer is missing or invalid. Nothing was changed.')
                 return

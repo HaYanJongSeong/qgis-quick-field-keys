@@ -4,7 +4,7 @@ Python value logic; native dispatch remains disabled.
 """
 import json
 
-from qgis.core import QgsFields, QgsSettings, QgsVariantUtils
+from qgis.core import QgsFields, QgsSettings, QgsVariantUtils, QgsVectorLayer
 
 _ORIGIN_PROVIDER = QgsFields.FieldOrigin.OriginProvider
 _ORIGIN_EDIT = QgsFields.FieldOrigin.OriginEdit
@@ -52,6 +52,20 @@ def locked_names(raw):
         return set()
 
 
+def usable_vector(layer):
+    try:
+        return isinstance(layer, QgsVectorLayer) and layer.isValid()
+    except RuntimeError:
+        return False
+
+
+def writable_vector(layer):
+    try:
+        return isinstance(layer, QgsVectorLayer) and layer.isValid() and not layer.readOnly()
+    except RuntimeError:
+        return False
+
+
 def layer_writable_indices(layer):
     fields = layer.fields()
     primary = set(layer.dataProvider().pkAttributeIndexes())
@@ -59,8 +73,4 @@ def layer_writable_indices(layer):
 
 
 def layer_locked_names(layer):
-    try:
-        raw = QgsSettings().value(f'quick_field_keys/locked_fields/{layer.id()}', '[]')
-    except (TypeError, ValueError):
-        return set()
-    return locked_names(raw)
+    return locked_names(QgsSettings().value(f'quick_field_keys/locked_fields/{layer.id()}', '[]'))

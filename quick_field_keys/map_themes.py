@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from qgis.core import QgsMapThemeCollection
 
 from .helpers import theme_index
+from .rust_core import usable_vector
 
 if TYPE_CHECKING:
     from .navigation import QuickFieldNavigator
@@ -16,7 +17,7 @@ class MapThemeSwitcher:
 
     def step(self, direction: int) -> None:
         nav = self.navigator
-        if nav.layer is None or not nav.layer.isValid():
+        if not usable_vector(nav.layer):
             nav.plugin.warn('Choose a target layer first. / 먼저 대상 레이어를 지정하세요.')
             return
         themes = nav.project.mapThemeCollection()
