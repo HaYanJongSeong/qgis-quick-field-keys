@@ -246,7 +246,7 @@ class OptimizationTests(unittest.TestCase):
         self.assertTrue(self.editor.rows['note'][1].isChecked())
         self.assertFalse(self.editor.rows['note'][0].widget().isEnabled())
         self.layer.selectByIds([self.ids[4]])
-        self.editor.rows['status'][0].setValue('hidden field draft')
+        self.editor.rows['status'][0].setValues('hidden field draft', [])
         self.assertEqual(self.editor.form_changes(),
                          {(fid, 'status'): 'hidden field draft' for fid in self.ids[:2]})
         self.assertTrue(self.editor.apply_form())
@@ -271,7 +271,7 @@ class OptimizationTests(unittest.TestCase):
         captured = [list(editor.ids) for editor in editors]
         wrappers = [dict(editor.rows) for editor in editors]
         for editor in editors:
-            editor.rows['note'][0].setValue('kept note draft')
+            editor.rows['note'][0].setValues('kept note draft', [])
         self.plugin.presets = {'1': {'field': 'status', 'value': 'preset result', 'null': False}}
 
         self.plugin.apply('1')
@@ -312,8 +312,8 @@ class OptimizationTests(unittest.TestCase):
         editor = self.nav.inline_editor
         captured = list(editor.ids)
         status, note = editor.rows['status'][0], editor.rows['note'][0]
-        status.setValue('stale status draft')
-        note.setValue('unrelated note draft')
+        status.setValues('stale status draft', [])
+        note.setValues('unrelated note draft', [])
         self.assertEqual(editor.changed_fields, {'status', 'note'})
         self.plugin.presets = {'1': {'field': 'status', 'value': 'preset wins', 'null': False}}
 
@@ -356,8 +356,8 @@ class OptimizationTests(unittest.TestCase):
         captured = [list(editor.ids) for editor in editors]
         wrappers = [dict(editor.rows) for editor in editors]
         for editor in editors:
-            editor.rows['status'][0].setValue('captured status draft')
-            editor.rows['note'][0].setValue('captured note draft')
+            editor.rows['status'][0].setValues('captured status draft', [])
+            editor.rows['note'][0].setValues('captured note draft', [])
         self.plugin.presets = {
             '1': {'field': 'status', 'value': 'outside preset', 'null': False},
             '2': {'field': 'tag', 'value': 'partial tag', 'null': False},
@@ -423,7 +423,7 @@ class OptimizationTests(unittest.TestCase):
         editor = self.nav.inline_editor
         captured = list(editor.ids)
         status = editor.rows['status'][0]
-        editor.rows['note'][0].setValue('keep through NULL presets')
+        editor.rows['note'][0].setValues('keep through NULL presets', [])
         emissions = []
         status.valueChanged.connect(lambda *args: emissions.append(args))
         self.plugin.set_immediate(False)
@@ -487,7 +487,7 @@ class OptimizationTests(unittest.TestCase):
         editor = self.nav.inline_editor
         captured = list(editor.ids)
         status, lock = editor.rows['status']
-        editor.rows['note'][0].setValue('retained note draft')
+        editor.rows['note'][0].setValues('retained note draft', [])
         self.plugin.set_immediate(False)
         self.plugin.presets = {'1': {'field': 'status', 'value': 'pending winner', 'null': False}}
         self.plugin.apply('1')
@@ -505,7 +505,7 @@ class OptimizationTests(unittest.TestCase):
         self.assertEqual(editor.ids, captured)
         self.assertEqual(self.plugin.pending_changes, pending)
         lock.click()
-        status.setValue('retry status draft')
+        status.setValues('retry status draft', [])
         original_change = self.layer.changeAttributeValue
         calls = []
 

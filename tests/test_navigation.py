@@ -290,7 +290,7 @@ assert inline.rows['status'][1].isChecked(), 'Column locks must survive form rel
 inline.rows['status'][1].click()
 assert 'status' not in core.locked_names(layer)
 assert inline.rows['status'][0].widget().isEnabled()
-inline.rows['status'][0].setValue('unsaved inline value')
+inline.rows['status'][0].setValues('unsaved inline value', [])
 assert inline.has_form_edits()
 original_confirm = inline.confirm_discard_form
 discard_calls = []
@@ -308,7 +308,7 @@ assert all(feature['status'] == 'original' for feature in layer.dataProvider().g
 assert plugin.undo_edit(layer)
 
 # Failed writes, locks and invalid values keep the draft and block movement.
-inline.rows['status'][0].setValue('retry navigation')
+inline.rows['status'][0].setValues('retry navigation', [])
 original_navigation_change = layer.changeAttributeValue
 layer.changeAttributeValue = lambda *args, **kwargs: False
 blocked_selection = list(layer.selectedFeatureIds())
@@ -325,7 +325,7 @@ nav.step(1)
 assert layer.selectedFeatureIds() == blocked_selection and nav.index == blocked_index
 assert inline.has_form_edits() and inline.rows['status'][0].value() == 'retry navigation'
 MemorySettings.data[f'quick_field_keys/locked_fields/{layer.id()}'] = '[]'
-inline.rows['rank'][0].setValue(17)
+inline.rows['rank'][0].setValues(17, [])
 original_rank_value = inline.rows['rank'][0].value
 inline.rows['rank'][0].value = lambda: 'invalid integer'
 nav.step(1)
@@ -333,14 +333,14 @@ inline.rows['rank'][0].value = original_rank_value
 assert layer.selectedFeatureIds() == blocked_selection and nav.index == blocked_index
 assert inline.has_form_edits() and inline.rows['status'][0].value() == 'retry navigation'
 assert layer.getFeature(ids[1])['status'] == 'original' and layer.getFeature(ids[1])['rank'] == 1
-inline.rows['rank'][0].setValue(1)
+inline.rows['rank'][0].setValues(1, [])
 nav.step(1)
 assert not inline.has_form_edits() and layer.getFeature(ids[1])['status'] == 'retry navigation'
 assert plugin.undo_edit(layer)
 
 # External selection and filter refresh never retarget the captured multi-feature draft.
 layer.selectByIds(ids[:2])
-inline.rows['status'][0].setValue('captured navigation')
+inline.rows['status'][0].setValues('captured navigation', [])
 layer.selectByIds([ids[2]])
 nav.filter_refresh.click()
 assert set(inline.ids) == set(ids[:2]) and inline.has_form_edits()
@@ -369,7 +369,7 @@ plugin.apply('1')
 assert layer.getFeature(ids[1])['status'] == 'done'
 assert nav.save_button.isEnabled(), 'File Save must enable after an immediately applied preset'
 inline = nav.inline_editor
-inline.rows['status'][0].setValue('inline verified')
+inline.rows['status'][0].setValues('inline verified', [])
 assert inline.has_form_edits() and inline.save_button.isEnabled()
 inline.apply_form()
 assert layer.getFeature(ids[1])['status'] == 'inline verified'
@@ -559,7 +559,7 @@ assert 'staged' in editor.preview.toPlainText()
 editor.discard_pending()
 rank_before = [layer.getFeature(fid)['rank'] for fid in ids]
 wrapper, lock = editor.rows['status']
-wrapper.setValue('form value')
+wrapper.setValues('form value', [])
 assert editor.has_form_edits()
 assert [layer.getFeature(fid)['status'] for fid in ids] == before
 editor.apply_form()
@@ -569,7 +569,7 @@ assert not editor.has_form_edits()
 editor.undo()
 assert [layer.getFeature(fid)['status'] for fid in ids] == before
 wrapper, lock = editor.rows['status']
-wrapper.setValue('unapplied input')
+wrapper.setValues('unapplied input', [])
 assert editor.has_form_edits()
 editor.undo()
 assert not editor.has_form_edits()
@@ -983,7 +983,7 @@ if globals().get('final_panel_screenshot'):
     feature_nav.filter_refresh.click()
     feature_nav.go_to(feature_nav.ids.index(first))
     feature_nav.inline_editor.rows['rank'][1].click()
-    feature_nav.inline_editor.rows['status'][0].setValue('editable input')
+    feature_nav.inline_editor.rows['status'][0].setValues('editable input', [])
     feature_nav.refresh_quick_status()
     feature_nav.resize(460, 410)
     feature_nav.ensurePolished()
@@ -1011,7 +1011,7 @@ assert fake.activeLayer() is layer and not layer.isEditable()
 plugin.immediate = False
 plugin.apply('1')
 assert feature_nav.save_button.isEnabled()
-feature_nav.inline_editor.rows['rank'][0].setValue(123)
+feature_nav.inline_editor.rows['rank'][0].setValues(123, [])
 assert feature_nav.save_current_fields()
 stored = next(f for f in polygon.dataProvider().getFeatures() if f.id() == first)
 assert stored['status'] == plugin.presets['1']['value'] and stored['rank'] == 123
@@ -1072,11 +1072,11 @@ if globals().get('test_persistent_save', False):
         disk_commit_calls = []
         disk_original_commit = saved.commitChanges
         saved.commitChanges = lambda stopEditing=True: disk_commit_calls.append(stopEditing) or False
-        disk_nav.inline_editor.rows['status'][0].setValue('first persisted')
+        disk_nav.inline_editor.rows['status'][0].setValues('first persisted', [])
         disk_nav.shortcuts[1].activated.emit()
         assert saved.selectedFeatureIds() == [saved_ids[1]]
         assert saved.getFeature(saved_ids[0])['status'] == 'first persisted'
-        disk_nav.inline_editor.rows['status'][0].setValue('second persisted')
+        disk_nav.inline_editor.rows['status'][0].setValues('second persisted', [])
         disk_nav.shortcuts[1].activated.emit()
         assert saved.selectedFeatureIds() == [saved_ids[0]]
         assert [saved.getFeature(fid)['status'] for fid in saved_ids] == ['first persisted', 'second persisted']
